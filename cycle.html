@@ -81,7 +81,7 @@
     <div class="stat" id="stat"></div>
   </div>
   <div class="list" id="list"><div class="empty">加载中…</div></div>
-  <p class="foot">点名称看近 250 日气泡图 · 点标签可筛选 · 每 2 分钟刷新</p>
+  <p class="foot">点名称看四维轨迹（全区间每 10 日抽样）· 点标签可筛选 · 每 2 分钟刷新</p>
 </div>
 
 <div class="mask" id="mask" hidden>
@@ -264,7 +264,7 @@
 
     async function bubbleData(kind, key) {
       if (IS_LOCAL) {
-        const response = await fetch(`http://127.0.0.1:8765/api/v1/boardcycle/bubble?kind=${kind}&name=${encodeURIComponent(key)}&days=250`, { cache: 'no-store' });
+        const response = await fetch(`http://127.0.0.1:8765/api/v1/boardcycle/bubble?kind=${kind}&name=${encodeURIComponent(key)}&days=0`, { cache: 'no-store' });
         if (!response.ok) throw new Error(`接口返回 ${response.status}`);
         return response.json();
       }
@@ -288,13 +288,13 @@
     async function openBubble(kind, key, name) {
       const mask = document.getElementById('mask');
       mask.hidden = false;
-      document.getElementById('btitle').textContent = `${name} · 近 250 日轨迹`;
+      document.getElementById('btitle').textContent = `${name} · 四维轨迹`;
       document.getElementById('bmeta').textContent = '加载中…';
       document.getElementById('blegend').textContent = '';
       try {
         const payload = await bubbleData(kind, key);
         document.getElementById('bmeta').textContent =
-          `${payload.asof || ''} · ${payload.dates.length} 个采样点 · 成分 ${payload.universe || '—'}`;
+          `${payload.dates[0] || ''} ~ ${payload.asof || ''} · 每 10 个交易日抽样 ${payload.dates.length} 点 · 成分 ${payload.universe || '—'}`;
         drawBubble(payload);
         const latest = payload.latest || {};
         const position = latest.position || {};

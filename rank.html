@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>板块排名</title>
+<style>
+  :root { --bg:#0a0f16; --card:#0c141d; --line:#1b2836; --ink:#dfe8f2; --sub:#7f91a6;
+    --up:#ef6b78; --down:#3fc39b; --amber:#e3a25c; --blue:#6ba6f2; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.5 "PingFang SC","Microsoft YaHei",sans-serif;
+    padding-bottom:74px; -webkit-tap-highlight-color:transparent; }
+  header { position:sticky; top:0; z-index:5; padding:10px 12px 8px; background:rgba(10,15,22,.96); border-bottom:1px solid var(--line); }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:15px; letter-spacing:.4px; }
+  .meta { margin-left:auto; color:var(--sub); font-size:10px; }
+  .chips { display:flex; gap:6px; margin-top:8px; overflow-x:auto; }
+  .chips button { flex:0 0 auto; padding:5px 13px; border:1px solid #22303f; border-radius:16px; background:#111b26;
+    color:#9fb0c2; font:12px/1.4 inherit; }
+  .chips button.on { border-color:#3f6b58; background:#1d3a31; color:#d6efe2; }
+  select { margin-top:8px; padding:5px 8px; border:1px solid #22303f; border-radius:8px; background:#111b26; color:#c8d8e8; font:12px inherit; }
+  .card { margin:8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--card); overflow:hidden; }
+  .card h2 { margin:0; padding:8px 12px; font-size:12px; color:#c8d8e8; font-weight:600;
+    border-bottom:1px solid #16222e; display:flex; justify-content:space-between; }
+  .card h2 span { color:var(--sub); font-size:10px; font-weight:400; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { padding:5px 10px; border-bottom:1px solid #131e29; text-align:left; white-space:nowrap; }
+  th { color:var(--sub); font-size:10px; font-weight:400; }
+  tr:last-child td { border-bottom:0; }
+  td.num { font-variant-numeric:tabular-nums; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .rise { color:var(--amber); } .fall { color:var(--blue); }
+  .rk { color:var(--sub); font-variant-numeric:tabular-nums; }
+  .sub { color:var(--sub); font-size:10px; margin-left:4px; }
+  .empty { padding:16px; color:var(--sub); font-size:11px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><h1>板块排名 · 5 分钟</h1><span class="meta" id="meta">加载中…</span></div>
+  <div class="chips" id="levels">
+    <button type="button" data-level="seg">细分</button>
+    <button type="button" data-level="l2">二级行业</button>
+    <button type="button" data-level="l3" class="on">三级行业</button>
+    <button type="button" data-level="concept">概念</button>
+  </div>
+  <select id="day"><option value="">最新</option></select>
+</header>
+<main id="boards"><div class="empty">加载中…</div></main>
+<script>
+(function () {
+  const LOCAL = 'http://127.0.0.1:8765';
+  const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/sectorrank.json';
+  const OSS_HIST = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/sectorrank_hist.json';
+  const state = { level: 'l3', day: '', payload: null, loading: false, timer: null, dates: false, hist: null };
+  const fix = (value) => (value === null || value === undefined ? '—' : Number(value).toFixed(2) + '%');
+
+  function rows(items, mode) {
+    return (items || []).map((item) => {
+      const tone = item.chg > 0 ? 'up' : item.chg < 0 ? 'down' : '';
+      const label = `${item.name}${item.parent ? `<span class="sub">${item.parent}</span>` : ''}`;
+      if (mode === 'rise') {
+        return `<tr><td class="rk">${item.rk}</td><td>${label}</td><td class="num ${tone}">${fix(item.chg)}</td>`
+          + `<td class="num">${item.rk_max}</td><td class="rise">+${item.rise}</td></tr>`;
+      }
+      if (mode === 'fall') {
+        return `<tr><td class="rk">${item.rk}</td><td>${label}</td><td class="num ${tone}">${fix(item.chg)}</td>`
+          + `<td class="num">${item.rk_min}</td><td class="fall">-${item.fall}</td></tr>`;
+      }
+      return `<tr><td class="rk">${item.rk}</td><td>${label}</td><td class="num ${tone}">${fix(item.chg)}</td>`
+        + `<td class="num">${item.rk_min}~${item.rk_max}</td><td class="num">${item.rk_open}</td></tr>`;
+    }).join('');
+  }
+
+  function card(title, hint, items, mode) {
+    const head = mode === 'rise' ? '<th>#</th><th>名称</th><th>涨幅</th><th>最差</th><th>上冲</th>'
+      : mode === 'fall' ? '<th>#</th><th>名称</th><th>涨幅</th><th>最好</th><th>回落</th>'
+        : '<th>#</th><th>名称</th><th>涨幅</th><th>日内区间</th><th>开盘</th>';
+    return `<section class="card"><h2>${title}<span>${hint}</span></h2>`
+      + `<table><thead><tr>${head}</tr></thead><tbody>${rows(items, mode)}</tbody></table></section>`;
+  }
+
+  function render() {
+    const payload = state.payload;
+    if (!payload) return;
+    document.getElementById('boards').innerHTML =
+      card('涨幅前 20', `1~${Math.min(20, payload.count)} / ${payload.total}`, payload.top, 'top')
+      + card('涨幅后 20', `后 ${Math.min(20, payload.count)} / ${payload.total}`, payload.bottom, 'bottom')
+      + card('名次上冲 20', '日内最差 → 当前', payload.rise, 'rise')
+      + card('名次回落 20', '日内最好 → 当前', payload.fall, 'fall');
+    const stamp = (payload.generated_at || '').slice(11, 19);
+    document.getElementById('meta').textContent =
+      `${payload.date} ${payload.dt} · ${payload.label} · ${payload.count} 个`
+      + (stamp ? ` · ${stamp}` : '');
+  }
+
+  async function loadHistoryPack() {
+    if (state.hist) return state.hist;
+    try {
+      const response = await fetch(`${OSS_HIST}?t=${Date.now()}`, { cache: 'no-store' });
+      state.hist = await response.json();
+    } catch (error) {
+      state.hist = null;
+    }
+    return state.hist;
+  }
+
+  async function loadDates() {
+    if (state.dates) return;
+    state.dates = true;
+    let days = [];
+    try {
+      const response = await fetch(`${LOCAL}/api/v1/sectorrank/dates`, { cache: 'no-store' });
+      if (response.ok) days = (await response.json()).rows || [];
+    } catch (error) { days = []; }
+    if (!days.length) {
+      const pack = await loadHistoryPack();
+      days = (pack && pack.dates) || [];
+    }
+    const select = document.getElementById('day');
+    if (!days.length) { select.style.display = 'none'; return; }
+    select.innerHTML = '<option value="">最新</option>'
+      + days.map((day) => `<option value="${day}">${day}</option>`).join('');
+    select.value = state.day;
+  }
+
+  async function load() {
+    if (state.loading) return;
+    state.loading = true;
+    document.getElementById('meta').textContent = '加载中…';
+    let payload = null;
+    if (!state.day) {
+      try {
+        const response = await fetch(`${OSS}?t=${Date.now()}`, { cache: 'no-store' });
+        const pack = await response.json();
+        payload = (pack.levels || {})[state.level] || null;
+      } catch (error) { payload = null; }
+    }
+    if (!payload) {
+      try {
+        const query = `${LOCAL}/api/v1/sectorrank/summary?level=${state.level}`
+          + (state.day ? `&date=${state.day}` : '');
+        const response = await fetch(query, { cache: 'no-store' });
+        if (response.ok) payload = await response.json();
+      } catch (error) { payload = null; }
+    }
+    if (!payload && state.day) {
+      const pack = await loadHistoryPack();
+      const bucket = pack && pack.levels && pack.levels[state.level];
+      payload = (bucket && bucket[state.day]) || null;
+    }
+    if (payload && !payload.error) {
+      state.payload = payload;
+      render();
+    } else {
+      document.getElementById('meta').textContent = '暂时没有板块排名数据';
+      document.getElementById('boards').innerHTML = '<div class="empty">暂无数据（数据每 5 分钟更新）</div>';
+    }
+    state.loading = false;
+  }
+
+  function startTimer() {
+    if (state.timer) clearInterval(state.timer);
+    state.timer = setInterval(() => { if (!state.day) load(); }, 60000);
+  }
+
+  document.querySelectorAll('#levels button').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('#levels button').forEach((item) => item.classList.toggle('on', item === button));
+      state.level = button.dataset.level;
+      state.payload = null;
+      load();
+    });
+  });
+  document.getElementById('day').addEventListener('change', (event) => {
+    state.day = event.target.value;
+    load();
+  });
+
+  loadDates();
+  load();
+  startTimer();
+})();
+</script>
+</body>
+</html>
