@@ -320,6 +320,24 @@ body {
   border-radius: 10px;
   border-left: 3px solid var(--accent);
 }
+.stock-tags-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+.stock-tags-toggle i {
+  font-style: normal;
+  font-size: 10px;
+  transition: transform .15s ease;
+}
+.stock-tags--card[data-collapsed="0"] .stock-tags-toggle i { transform: rotate(180deg); }
+.stock-tags--card .stock-tags-body { display: none; margin-top: 4px; }
+.stock-tags--card[data-collapsed="0"] .stock-tags-body { display: block; }
 .stock-tag-line {
   font-size: 11px;
   line-height: 1.6;

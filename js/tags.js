@@ -107,11 +107,33 @@ function renderStockTags(code, mode) {
   const m = mode || 'card';
   const inner = stockTagsInnerHtml(code, m);
   if (inner !== null && !inner) return '';        // 卡片：无标签直接不占位
-  return '<div class="stock-tags stock-tags--' + m + '" data-tag-code="' + escapeHtml(stockTagKey(code)) +
-    '" data-tag-mode="' + m + '">' +
-    (inner !== null ? inner : '<div class="stock-tag-loading">标签加载中…</div>') +
-    '</div>';
+  const body = inner !== null ? inner : '<div class="stock-tag-loading">标签加载中…</div>';
+  const attrs = 'data-tag-code="' + escapeHtml(stockTagKey(code)) + '" data-tag-mode="' + m + '"';
+  if (m === 'card') {
+    // 卡片默认收起，点击标题行展开；展开状态跨刷新保留
+    const collapsed = STOCK_TAG_OPEN.has(stockTagKey(code)) ? '0' : '1';
+    return '<div class="stock-tags stock-tags--card" ' + attrs + ' data-collapsed="' + collapsed + '">' +
+      '<div class="stock-tags-toggle" role="button" tabindex="0" data-tag-toggle="1">' +
+      '<span>个股题材 · 定位说明</span><i>▾</i></div>' +
+      '<div class="stock-tags-body">' + body + '</div></div>';
+  }
+  return '<div class="stock-tags stock-tags--' + m + '" ' + attrs + '>' + body + '</div>';
 }
+
+/** 卡片展开状态（按 6 位代码记忆，重渲染后保持） */
+const STOCK_TAG_OPEN = new Set();
+
+document.addEventListener('click', function (event) {
+  const toggle = event.target.closest ? event.target.closest('[data-tag-toggle]') : null;
+  if (!toggle) return;
+  const box = toggle.closest('.stock-tags');
+  if (!box) return;
+  event.stopPropagation();
+  const key = box.dataset.tagCode || '';
+  const open = box.dataset.collapsed === '1';
+  box.dataset.collapsed = open ? '0' : '1';
+  if (open) STOCK_TAG_OPEN.add(key); else STOCK_TAG_OPEN.delete(key);
+});
 
 /** 回填容器内所有标签占位（可重复调用，已回填的会跳过） */
 async function hydrateStockTags(root) {
@@ -126,12 +148,16 @@ async function hydrateStockTags(root) {
     const code = n.dataset.tagCode;
     const mode = n.dataset.tagMode || 'card';
     if (!ok) {
-      n.innerHTML = '<div class="stock-tag-empty">标签数据加载失败</div>';
+      const body = n.querySelector('.stock-tags-body');
+      if (body) body.innerHTML = '<div class="stock-tag-empty">标签数据加载失败</div>';
+      else n.innerHTML = '<div class="stock-tag-empty">标签数据加载失败</div>';
       return;
     }
     const html = stockTagsInnerHtml(code, mode);
     if (!html) { n.remove(); return; }            // 无标签：整块移除
-    n.innerHTML = html;
+    const body = n.querySelector('.stock-tags-body');
+    if (body) body.innerHTML = html;
+    else n.innerHTML = html;
     n.dataset.tagFilled = '1';
   });
 }
