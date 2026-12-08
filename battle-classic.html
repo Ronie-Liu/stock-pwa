@@ -42,6 +42,20 @@
     .tip-row { display: flex; justify-content: space-between; gap: 18px; font-size: 11px; line-height: 1.55; }
     .tip-row span { color: #8b9caf; }
     .tip-row b { color: #dfe8f2; font-weight: 500; }
+    .page-tabs { flex: 0 0 auto; display: flex; gap: 6px; margin: 0 0 5px; }
+    .page-tab { padding: 3px 12px; border: 1px solid #22303f; border-radius: 14px; background: #111b26; color: #8b9caf; font: 11px/1.4 inherit; cursor: pointer; }
+    .page-tab.active { border-color: #3f6b58; background: #1d3a31; color: #d6efe2; }
+    .page { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .page[hidden] { display: none; }
+    #net-chart { flex: 1 1 auto; min-height: 0; }
+    .net-list { flex: 0 0 40%; min-height: 108px; overflow: auto; padding: 0 2px; border-top: 1px solid #17212d; -webkit-overflow-scrolling: touch; }
+    .net-row { display: flex; align-items: baseline; gap: 6px; padding: 2px; border-bottom: 1px solid #131d28; font-size: 11px; }
+    .net-row .t { flex: 0 0 42px; color: #8b9caf; }
+    .net-row b { flex: 0 0 52px; text-align: right; font-weight: 600; }
+    .net-row em { flex: 1 1 auto; color: #5f7186; font-style: normal; font-size: 10px; text-align: right; }
+    .net-up { color: #ef6b78; }
+    .net-down { color: #3fc39b; }
+    .net-flat { color: #8d99a8; }
     body.embed .head, body.embed .foot, body.embed .toolbar { display: none; }
     body.embed .wrap { padding: 4px 6px 2px; }
   </style>
@@ -66,6 +80,11 @@
     <span style="color:#5b6c80">–</span>
     <input type="date" id="end-date" aria-label="结束日期">
   </div>
+  <div class="page-tabs" id="page-tabs">
+    <button type="button" class="page-tab active" data-page="today">今日多空</button>
+    <button type="button" class="page-tab" data-page="net">净差 · 近3日</button>
+  </div>
+  <section class="page" id="page-today">
   <div class="recent-wrap">
     <div class="block-head"><span class="block-title">近 5 个交易日 · 60 分钟多空趋势</span><span class="block-meta" id="recent-meta">—</span></div>
     <div id="recent-chart"></div>
@@ -91,6 +110,19 @@
     </div>
     <div id="nextday-chart"></div>
   </div>
+  </section>
+  <section class="page" id="page-net" hidden>
+    <div class="block-head">
+      <span class="block-title">近 3 个交易日 · 5 分钟多空净差（多头 − 空头）</span>
+      <span class="block-meta" id="net-meta">—</span>
+    </div>
+    <div id="net-chart"></div>
+    <div class="block-head">
+      <span class="block-title">今日 5 分钟净差明细</span>
+      <span class="block-meta" id="net-list-meta">—</span>
+    </div>
+    <div class="net-list" id="net-list"></div>
+  </section>
   <p class="foot">数据每 5 分钟更新；盘中为采集时点快照，仅供研究。</p>
 </div>
 <script>
@@ -120,10 +152,11 @@
   const chart = echarts.init(document.getElementById('chart'), null, { renderer: 'canvas' });
   const recentChart = echarts.init(document.getElementById('recent-chart'), null, { renderer: 'canvas' });
   const nextdayChart = echarts.init(document.getElementById('nextday-chart'), null, { renderer: 'canvas' });
+  const netChart = echarts.init(document.getElementById('net-chart'), null, { renderer: 'canvas' });
   chart.group = 'battle';
   nextdayChart.group = 'battle';
   echarts.connect('battle');
-  const state = { period: '1d', axis: 'log', points: [], recent: [], nextday: [], nextdayMin: [], nextdayDaily: {}, nextdayMinute: {}, range: { start: '2026-01-01', end: '' } };
+  const state = { period: '1d', axis: 'log', points: [], recent: [], nextday: [], nextdayMin: [], nextdayDaily: {}, nextdayMinute: {}, range: { start: '2026-01-01', end: '' }, netRaw: [], page: 'today' };
 
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? fmt.format(v) : '—');
   const pct = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v.toFixed(2)}%` : '—');
@@ -406,6 +439,130 @@
     }
   }
 
+  /* ===== 子页面：近 3 日 5 分钟多空净差 ===== */
+  const signed = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${v > 0 ? '+' : ''}${Math.round(v)}` : '—');
+
+  function netPoints() {
+    const list = (state.netRaw || []).filter((p) => p && typeof p.time === 'string'
+      && Number.isFinite(p.bull) && Number.isFinite(p.bear));
+    const days = [...new Set(list.map((p) => p.time.slice(0, 10)))].slice(-3);
+    const keep = new Set(days);
+    return list.filter((p) => keep.has(p.time.slice(0, 10)))
+      .map((p) => ({ ...p, net: p.bull - p.bear }))
+      .sort((a, b) => (a.time < b.time ? -1 : 1));
+  }
+
+  function renderNetList(points) {
+    const lastDay = points.length ? points[points.length - 1].time.slice(0, 10) : '';
+    const rows = points.filter((p) => p.time.slice(0, 10) === lastDay);
+    document.getElementById('net-list-meta').textContent = rows.length
+      ? `${rows.length} 个时点 · ${rows[0].time.slice(11, 16)}–${rows[rows.length - 1].time.slice(11, 16)}`
+      : '—';
+    document.getElementById('net-list').innerHTML = rows.map((p) => {
+      const tone = p.net > 0 ? 'net-up' : p.net < 0 ? 'net-down' : 'net-flat';
+      return `<div class="net-row"><span class="t">${p.time.slice(11, 16)}</span>`
+        + `<b class="${tone}">${signed(p.net)}</b>`
+        + `<em>多 ${Number.isFinite(p.bull) ? p.bull : '—'} · 空 ${Number.isFinite(p.bear) ? p.bear : '—'}</em></div>`;
+    }).join('');
+  }
+
+  function renderNet() {
+    const points = netPoints();
+    const meta = document.getElementById('net-meta');
+    if (!points.length) {
+      netChart.clear();
+      meta.textContent = '暂无数据';
+      document.getElementById('net-list-meta').textContent = '—';
+      document.getElementById('net-list').innerHTML = '';
+      return;
+    }
+    const starts = new Set();
+    let previous = '';
+    points.forEach((p, i) => {
+      const day = p.time.slice(0, 10);
+      if (day !== previous) { starts.add(i); previous = day; }
+    });
+    const labels = points.map((p) => p.time.slice(5, 16));
+    let peak = 0;
+    points.forEach((p) => { peak = Math.max(peak, Math.abs(p.net)); });
+    const bound = Math.max(110, Math.ceil(peak / 50) * 50);
+    const wide = bound > 200;
+    const guides = [{
+      yAxis: 0, lineStyle: { color: '#e6edf5', opacity: 0.7, width: 1.2 },
+      label: { show: true, position: 'insideEndTop', formatter: '0', color: '#c9d6e4', fontSize: 9 }
+    }];
+    [{ v: 30, pos: 'rgba(141,153,168,0.5)', neg: 'rgba(141,153,168,0.5)' },
+      { v: 50, pos: 'rgba(227,162,92,0.6)', neg: 'rgba(227,162,92,0.6)' },
+      { v: 100, pos: 'rgba(239,107,120,0.7)', neg: 'rgba(63,195,155,0.7)' }].forEach(({ v, pos, neg }) => {
+      if (wide && v < 100) return;
+      guides.push({ yAxis: v, lineStyle: { color: pos, type: 'dashed', width: 1 },
+        label: { show: true, position: 'insideEndTop', formatter: `+${v}`, color: pos, fontSize: 9 } });
+      guides.push({ yAxis: -v, lineStyle: { color: neg, type: 'dashed', width: 1 },
+        label: { show: true, position: 'insideEndBottom', formatter: `-${v}`, color: neg, fontSize: 9 } });
+    });
+    const last = points[points.length - 1];
+    meta.textContent = `${new Set(points.map((p) => p.time.slice(0, 10))).size} 个交易日 · ${points.length} 点 · 最新 ${last.time.slice(5, 16)} ${signed(last.net)}`;
+    netChart.setOption({
+      backgroundColor: 'transparent', animation: false,
+      tooltip: {
+        trigger: 'axis', confine: true, backgroundColor: '#101a25f2', borderColor: '#2c3d50',
+        padding: [8, 11], textStyle: { color: '#dfe8f2', fontSize: 11 },
+        formatter: (params) => {
+          const list = Array.isArray(params) ? params : [params];
+          const point = points[list[0] && list[0].dataIndex];
+          if (!point) return '';
+          const tone = point.net > 0 ? 'net-up' : point.net < 0 ? 'net-down' : 'net-flat';
+          const line = (name, value) => `<div class="tip-row"><span>${name}</span><b>${value}</b></div>`;
+          return `<div class="tip"><div class="tip-title">${point.time.slice(5, 16)}</div>`
+            + `<div class="tip-row"><span>净差</span><b class="${tone}">${signed(point.net)}</b></div>`
+            + line('多头', `${point.bull} 只`) + line('空头', `${point.bear} 只`)
+            + line('样本', `${point.total || '—'} 只`) + '</div>';
+        }
+      },
+      grid: { left: 42, right: 44, top: 14, bottom: 26 },
+      dataZoom: [{ type: 'inside', xAxisIndex: [0], filterMode: 'none', start: 0, end: 100 }],
+      xAxis: {
+        type: 'category', data: labels, boundaryGap: false,
+        axisLine: { lineStyle: { color: '#26313f' } }, axisTick: { show: false },
+        axisLabel: { color: '#6f8095', fontSize: 9, interval: 0, hideOverlap: true,
+          formatter: (value, index) => (starts.has(index) ? `${value.slice(0, 5)} ${value.slice(6)}` : '') },
+        splitLine: { show: true, interval: (index) => index > 0 && starts.has(index),
+          lineStyle: { color: '#26394b', width: 1 } },
+        axisPointer: { show: true, snap: true, lineStyle: { color: '#5f7d74', type: 'dashed' },
+          label: { backgroundColor: '#2b423a', color: '#dfe8f2', fontSize: 10 } }
+      },
+      yAxis: {
+        type: 'value', min: -bound, max: bound, splitNumber: 4,
+        axisLabel: { color: '#6f8095', fontSize: 9, formatter: (v) => String(Math.round(v)) },
+        splitLine: { lineStyle: { color: '#1c2632', type: 'dashed' } }
+      },
+      series: [{
+        name: '净差', type: 'line', data: points.map((p) => p.net),
+        showSymbol: false, connectNulls: false, animation: false,
+        lineStyle: { width: 1.6, color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+          colorStops: [{ offset: 0, color: COLORS.bull }, { offset: 0.5, color: '#9fb0c2' }, { offset: 1, color: COLORS.bear }] } },
+        itemStyle: { color: '#9fb0c2' },
+        markLine: { silent: true, symbol: 'none', data: guides }
+      }]
+    }, { notMerge: true });
+    renderNetList(points);
+  }
+
+  function switchPage(key) {
+    state.page = key;
+    document.querySelectorAll('.page-tab').forEach((button) => {
+      button.classList.toggle('active', button.dataset.page === key);
+    });
+    document.getElementById('page-today').hidden = key !== 'today';
+    document.getElementById('page-net').hidden = key !== 'net';
+    requestAnimationFrame(() => {
+      chart.resize();
+      recentChart.resize();
+      nextdayChart.resize();
+      if (key === 'net') { renderNet(); netChart.resize(); }
+    });
+  }
+
   function apply(payload) {
     state.points = (Array.isArray(payload.points) ? payload.points : []).filter((p) => p && typeof p.time === 'string');
     state.recent = (Array.isArray(payload.recent60) ? payload.recent60 : Array.isArray(payload.recent) ? payload.recent : []).filter((p) => p && typeof p.time === 'string');
@@ -433,11 +590,14 @@
         const end = document.getElementById('end-date').value || today();
         state.range = { start, end };
         const query = new URLSearchParams({ period: state.period, start, end });
-        const [main, recent] = await Promise.all([
+        const [main, recent, net] = await Promise.all([
           fetch(`/api/v1/battle?${query}`, { cache: 'no-store' }).then((r) => r.json()),
-          fetch('/api/v1/recent?days=5', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ points: [] }))
+          fetch('/api/v1/recent?days=5', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ points: [] })),
+          fetch('/api/v1/window?days=3&period=5m', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
         ]);
         apply({ points: main.points, recent60: recent.points });
+        state.netRaw = (net && net.intraday) || [];
+        if (state.page === 'net') renderNet();
         document.getElementById('meta').textContent += main.meta && main.meta.realtime ? ' · 实时' : '';
       } else {
         const response = await fetch(DATA_URL, { cache: 'no-store' });
@@ -455,6 +615,8 @@
         }
         payload.recent60 = recent;
         apply(payload);
+        state.netRaw = (ranges.m5 && ranges.m5.points) || [];
+        if (state.page === 'net') renderNet();
         document.getElementById('meta').textContent = `${payload.date || ''} · ${document.getElementById('meta').textContent}`;
       }
     } catch (error) {
@@ -481,7 +643,10 @@
     document.querySelectorAll('#start-date, #end-date').forEach((input) => input.addEventListener('change', load));
   }
 
-  window.addEventListener('resize', () => { chart.resize(); recentChart.resize(); nextdayChart.resize(); });
+  document.querySelectorAll('.page-tab').forEach((button) => {
+    button.addEventListener('click', () => switchPage(button.dataset.page));
+  });
+  window.addEventListener('resize', () => { chart.resize(); recentChart.resize(); nextdayChart.resize(); netChart.resize(); });
   window.setInterval(() => { load(); loadNextday(); }, IS_LOCAL ? 60000 : 300000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadNextday(); } });
   load();
