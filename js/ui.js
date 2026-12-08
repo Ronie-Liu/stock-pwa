@@ -233,6 +233,20 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
       </div>
       ${typeof renderStockTags === 'function' ? renderStockTags(stock.code, 'card') : ''}
       ${dataRowHtml}
+      <div class="stock-data-row">
+        <div class="data-col">
+          <span class="data-label">近5日最大涨幅</span>
+          <span class="data-value bold range-max" data-days="5">--</span>
+        </div>
+        <div class="data-col">
+          <span class="data-label">近10日最大涨幅</span>
+          <span class="data-value bold range-max" data-days="10">--</span>
+        </div>
+        <div class="data-col">
+          <span class="data-label">近20日最大涨幅</span>
+          <span class="data-value bold range-max" data-days="20">--</span>
+        </div>
+      </div>
       <div class="card-footer-compact">
         ${timeHtml}
         ${noteHtml}
@@ -1105,4 +1119,97 @@ function escapeHtml(str) {
   if (!str) return '';
   str = String(str);
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// ===== 近 N 日最大涨幅（交易日口径，含当日） =====
+// 规则：区间内取最高价与最低价；最高价在前 → (低-高)/高（负），最低价在前 → (高-低)/低（正）。
+const RANGE_DAYS = [5, 10, 20];
+const RANGE_CACHE = new Map();
+const RANGE_TTL = 10 * 60 * 1000;
+
+function shanghaiDay(date) {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(date || new Date());
+}
+
+/* 把当日实时价并入日线最后一根（高/低取当日已出现的极值）。 */
+function withLiveBar(candles, quote) {
+  if (!candles || !candles.length || !quote || quote.error || !(quote.last_px > 0)) return candles;
+  const day = shanghaiDay();
+  const last = candles[candles.length - 1];
+  const high = quote.high > 0 ? quote.high : quote.last_px;
+  const low = quote.low > 0 ? quote.low : quote.last_px;
+  if (last.date === day) {
+    return candles.slice(0, -1).concat([{
+      ...last,
+      close: quote.last_px,
+      high: Math.max(last.high || 0, high),
+      low: Math.min(last.low || Infinity, low)
+    }]);
+  }
+  const traded = quote.volume > 0 || (high > 0 && low > 0 && high !== low);
+  if (last.date < day && traded) {
+    return candles.concat([{
+      date: day,
+      open: quote.open > 0 ? quote.open : quote.last_px,
+      close: quote.last_px, high, low
+    }]);
+  }
+  return candles;
+}
+
+function rangeMaxReturn(candles, days) {
+  const list = (candles || []).slice(-days);
+  if (list.length < 2) return null;
+  let hi = 0;
+  let lo = 0;
+  list.forEach((candle, i) => {
+    if (candle.high > list[hi].high) hi = i;
+    if (candle.low < list[lo].low) lo = i;
+  });
+  const high = list[hi].high;
+  const low = list[lo].low;
+  if (!(high > 0) || !(low > 0)) return null;
+  return hi < lo ? (low - high) / high * 100 : (high - low) / low * 100;
+}
+
+function fillRangeMax(card, candles) {
+  RANGE_DAYS.forEach((days) => {
+    const el = card.querySelector(`.range-max[data-days="${days}"]`);
+    if (!el) return;
+    const value = rangeMaxReturn(candles, days);
+    if (value === null) { el.textContent = '--'; el.style.color = ''; return; }
+    el.textContent = `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
+    el.style.color = value > 0 ? 'var(--up-color)'
+      : value < 0 ? 'var(--down-color)' : 'var(--text-secondary)';
+  });
+}
+
+/* 卡片渲染后异步补算，K线按 10 分钟缓存，失败不打断其它卡片。 */
+async function hydrateRangeMax(container, quotes) {
+  const cards = Array.from((container || document).querySelectorAll('.stock-card'));
+  if (!cards.length) return;
+  const quoteMap = new Map((quotes || []).map((q) => [q.code, q]));
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < cards.length) {
+      const card = cards[cursor++];
+      const code = card.dataset.stockCode;
+      if (!code) continue;
+      try {
+        let entry = RANGE_CACHE.get(code);
+        if (!entry || Date.now() - entry.at > RANGE_TTL) {
+          const result = typeof fetchKLine === 'function' ? await fetchKLine(code, 30) : null;
+          entry = { at: Date.now(), candles: (result && result.candles) || [] };
+          RANGE_CACHE.set(code, entry);
+        }
+        if (!entry.candles.length) continue;
+        fillRangeMax(card, withLiveBar(entry.candles, quoteMap.get(code) || null));
+      } catch (error) {
+        /* 保留占位 -- */
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, cards.length) }, worker));
 }
