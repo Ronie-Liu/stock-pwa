@@ -436,17 +436,15 @@ function bindHoldingsEvents(container) {
 // ===== 卡片事件绑定 =====
 
 function bindCardEvents(container, isHoldings) {
-  // 点击股票名称 → 个股详情
+  // 点击股票名称 → 统一行情弹窗
   container.querySelectorAll('.stock-name[data-action="detail"]').forEach(el => {
     el.addEventListener('click', async (e) => {
       let card = e.target.closest('.stock-card');
       let stockId = parseInt(card.dataset.stockId);
       let stocks = isHoldings ? holdingsStocks : watchlistStocks;
-      let quotes = isHoldings ? holdingsQuotes : watchlistQuotes;
       let stock = stocks.find(s => s.id === stockId);
-      let quote = quotes.find(q => q.code === stock?.code);
       if (stock) {
-        showDetailPage(stock, quote);
+        showStockPopup(stock.code, stock.name);
       }
     });
   });
@@ -1137,6 +1135,27 @@ async function onDetailClose() {
   // 返回后刷新当前页
   await refreshCurrentPage();
 }
+
+// ===== 统一行情弹窗（与异动页一致；popup.html 内嵌） =====
+
+function showStockPopup(code, name) {
+  closeStockPopup();
+  let box = document.createElement('div');
+  box.id = 'stock-popup';
+  box.style.cssText = 'position:fixed;inset:0;z-index:300;background:#0a0f16;';
+  box.innerHTML = `<iframe src="/popup.html?code=${encodeURIComponent(code)}&name=${encodeURIComponent(name || '')}&v=20261209a"`
+    + ' style="width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>';
+  document.getElementById('app').appendChild(box);
+}
+
+function closeStockPopup() {
+  let box = document.getElementById('stock-popup');
+  if (box) box.remove();
+}
+
+window.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'stockPopClose') closeStockPopup();
+});
 
 // ===== 全局事件 =====
 

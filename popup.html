@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0f16">
+<title>个股行情</title>
+<style>
+  :root { --card:#0c141d; --line:#1b2836; --text:#dfe8f2; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:#0a0f16; color:var(--text); font:12px/1.5 "PingFang SC","Microsoft YaHei",sans-serif; }
+  body { padding-bottom:calc(10px + env(safe-area-inset-bottom)); }
+  header { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:8px;
+    padding:10px 12px; background:#0a0f16; border-bottom:1px solid var(--line); }
+  header b { flex:1 1 auto; font-size:14px; }
+  header button { background:#111b26; border:1px solid #22303f; color:#9fb4c9; border-radius:6px; padding:5px 12px; font:12px inherit; }
+  .dbody { padding:10px; }
+  .dsec { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 9px 4px; margin-bottom:10px; }
+  .dsec h2 { margin:0 0 6px; font-size:11px; font-weight:600; color:#9fb4c9; display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .dsec h2 small { font-size:10px; font-weight:400; color:#64798f; }
+  .dsec canvas { display:block; width:100%; touch-action:pan-y; }
+  .dchips { display:flex; flex-wrap:wrap; gap:3px 10px; font-size:10px; color:#7d8fa4; padding:0 0 5px; }
+  .dchips b { font-weight:600; font-variant-numeric:tabular-nums; }
+  .up { color:#ef6b78; } .dn { color:#3fc39b; }
+  .empty { color:#7d8fa4; text-align:center; padding:30px 0; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <b id="title">加载中…</b>
+  <button type="button" id="close">关闭</button>
+</header>
+<div class="dbody" id="body"><div class="empty">加载中…</div></div>
+
+<script src="/js/utils.js?v=20261209a"></script>
+<script src="/js/api.js?v=20261209a"></script>
+<script src="/js/ui.js?v=20261209a"></script>
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const CODE = params.get('code') || '';
+  const NAME = params.get('name') || '';
+  const UP = '#ef6b78', DN = '#3fc39b';
+  const state = { data: null };
+  const charts = { min: null, day: null };
+  const el = (id) => document.getElementById(id);
+  const sign = (v, d) => (typeof v === 'number' && isFinite(v) ? (v > 0 ? '+' : '') + v.toFixed(d === undefined ? 2 : d) : '—');
+  const cls = (v) => (typeof v === 'number' && v > 0 ? 'up' : typeof v === 'number' && v < 0 ? 'dn' : '');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function canvasBox(canvas, height) {
+    const width = Math.max(220, canvas.clientWidth || 320);
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.height = height + 'px';
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    return { ctx: ctx, w: width, h: height };
+  }
+
+  function clock(v) {
+    return String(v == null ? '' : v).padStart(4, '0').replace(/^(\d{2})(\d{2})$/, '$1:$2');
+  }
+
+  function volText(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return '—';
+    return v >= 1e8 ? (v / 1e8).toFixed(2) + '亿' : (v / 1e4).toFixed(0) + '万';
+  }
+
+  function drawIntraday(data, index) {
+    const canvas = el('cMin');
+    if (!canvas) return;
+    const box = canvasBox(canvas, 196);
+    const ctx = box.ctx, w = box.w, h = box.h;
+    const ps = (data.intraday && data.intraday.p) || [];
+    const vs = (data.intraday && data.intraday.v) || [];
+    const avg = (data.intraday && data.intraday.a) || [];
+    const times = (data.intraday && data.intraday.t) || [];
+    if (ps.length < 2) {
+      ctx.fillStyle = '#7d8fa4'; ctx.font = '11px sans-serif';
+      ctx.fillText('暂无分时数据', 8, 24);
+      return;
+    }
+    const base = data.prev_close || ps[0];
+    const padR = 42, top = 6, priceH = h * 0.66, volTop = priceH + 14, volH = h - volTop - 13;
+    const plotW = w - padR;
+    let lo = Math.min.apply(null, ps.concat(avg, [base]));
+    let hi = Math.max.apply(null, ps.concat(avg, [base]));
+    const pad = (hi - lo) * 0.06 || 0.01;
+    lo -= pad; hi += pad;
+    const X = (i) => (i / (ps.length - 1)) * plotW;
+    const Y = (v) => top + ((hi - v) / (hi - lo)) * (priceH - top);
+    ctx.font = '9px sans-serif'; ctx.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) {
+      const value = hi - ((hi - lo) * k) / 4;
+      const y = Y(value);
+      ctx.strokeStyle = '#1d2a38';
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke();
+      ctx.fillStyle = value >= base ? UP : DN;
+      ctx.textAlign = 'left';
+      ctx.fillText(value.toFixed(2), plotW + 4, y + 3);
+    }
+    ctx.strokeStyle = '#4d5d6f'; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(0, Y(base)); ctx.lineTo(plotW, Y(base)); ctx.stroke();
+    ctx.setLineDash([]);
+    const vmax = Math.max.apply(null, vs.concat([1]));
+    const bw = Math.max(1, (plotW / Math.max(vs.length, 1)) * 0.7);
+    for (let i = 0; i < vs.length; i++) {
+      const vh = (vs[i] / vmax) * volH;
+      ctx.fillStyle = i && ps[i] < ps[i - 1] ? 'rgba(63,195,155,.5)' : 'rgba(239,107,120,.5)';
+      ctx.fillRect(X(i) - bw / 2, h - 13 - vh, bw, vh);
+    }
+    ctx.strokeStyle = '#cfe2f8'; ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ps.forEach((p, i) => (i ? ctx.lineTo(X(i), Y(p)) : ctx.moveTo(X(i), Y(p))));
+    ctx.stroke();
+    if (avg.length === ps.length) {
+      ctx.strokeStyle = '#f0b45a'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      avg.forEach((p, i) => (i ? ctx.lineTo(X(i), Y(p)) : ctx.moveTo(X(i), Y(p))));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#64798f'; ctx.font = '9px sans-serif';
+    [0, Math.floor((times.length - 1) / 2), times.length - 1].forEach((i, k) => {
+      if (i < 0 || !times[i]) return;
+      ctx.textAlign = k === 0 ? 'left' : k === 2 ? 'right' : 'center';
+      ctx.fillText(clock(times[i]), k === 0 ? 0 : k === 2 ? plotW : X(i), h - 2);
+    });
+    ctx.textAlign = 'left';
+    charts.min = {
+      index: index,
+      indexAt: (x) => Math.max(0, Math.min(ps.length - 1, Math.round((x / plotW) * (ps.length - 1))))
+    };
+    if (index == null || !times[index]) return;
+    const cx = X(index), py = Y(ps[index]);
+    ctx.strokeStyle = '#8fa8c0'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(cx, top); ctx.lineTo(cx, h - 12); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(plotW, py); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#22303f'; ctx.fillRect(plotW, py - 7, padR, 14);
+    ctx.fillStyle = '#dfe8f2'; ctx.font = '9px sans-serif';
+    ctx.fillText(ps[index].toFixed(2), plotW + 4, py + 3);
+    const pctv = base ? (ps[index] / base - 1) * 100 : 0;
+    const text = `${clock(times[index])} ${ps[index].toFixed(2)} ${sign(pctv)}% 均${(avg[index] || ps[index]).toFixed(2)}`;
+    ctx.font = '10px sans-serif';
+    const tw = ctx.measureText(text).width + 10;
+    const tx = Math.max(0, Math.min(cx + 8, plotW - tw));
+    ctx.fillStyle = 'rgba(10,15,22,.9)'; ctx.fillRect(tx, top + 1, tw, 16);
+    ctx.fillStyle = '#cfe2f8'; ctx.fillText(text, tx + 5, top + 12);
+  }
+
+  function drawDaily(data, index) {
+    const canvas = el('cDay');
+    if (!canvas) return;
+    const box = canvasBox(canvas, 214);
+    const ctx = box.ctx, w = box.w, h = box.h;
+    const d = data.daily || {};
+    const n = (d.c || []).length;
+    if (!n) {
+      ctx.fillStyle = '#7d8fa4'; ctx.font = '11px sans-serif';
+      ctx.fillText('暂无 K 线数据', 8, 24);
+      return;
+    }
+    const padR = 42, top = 6, priceH = h * 0.64, volTop = priceH + 16, volH = h - volTop - 13;
+    const plotW = w - padR;
+    let lo = Math.min.apply(null, d.l), hi = Math.max.apply(null, d.h);
+    const pad = (hi - lo) * 0.07 || 0.01;
+    lo -= pad; hi += pad;
+    const slot = plotW / n;
+    const Y = (v) => top + ((hi - v) / (hi - lo)) * (priceH - top);
+    ctx.font = '9px sans-serif'; ctx.lineWidth = 1;
+    for (let k = 0; k <= 3; k++) {
+      const value = hi - ((hi - lo) * k) / 3;
+      const y = Y(value);
+      ctx.strokeStyle = '#1d2a38';
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke();
+      ctx.fillStyle = '#64798f';
+      ctx.fillText(value.toFixed(2), plotW + 4, y + 3);
+    }
+    const vs = d.v || [];
+    const valid = vs.filter((x) => typeof x === 'number' && isFinite(x));
+    const vmax = Math.max.apply(null, valid.concat([0.01]));
+    const bw = Math.max(1.4, Math.min(9, slot * 0.62));
+    for (let i = 0; i < n; i++) {
+      const o = d.o[i], c = d.c[i], hh = d.h[i], ll = d.l[i];
+      const color = c >= o ? UP : DN;
+      const cx = slot * (i + 0.5);
+      ctx.strokeStyle = color;
+      ctx.beginPath(); ctx.moveTo(cx, Y(hh)); ctx.lineTo(cx, Y(ll)); ctx.stroke();
+      const yO = Y(o), yC = Y(c);
+      ctx.fillStyle = color;
+      ctx.fillRect(cx - bw / 2, Math.min(yO, yC), bw, Math.max(1.2, Math.abs(yC - yO)));
+      if (typeof vs[i] === 'number') {
+        const th = (vs[i] / vmax) * volH;
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(cx - bw / 2, h - 13 - th, bw, th);
+        ctx.globalAlpha = 1;
+      }
+    }
+    ctx.fillStyle = '#64798f';
+    ctx.textAlign = 'left';
+    ctx.fillText('量 ' + volText(vmax), plotW + 4, volTop + 8);
+    [0, Math.floor((n - 1) / 2), n - 1].forEach((i, k) => {
+      if (!d.d[i]) return;
+      ctx.textAlign = k === 0 ? 'left' : k === 2 ? 'right' : 'center';
+      ctx.fillText(String(d.d[i]).slice(5), k === 0 ? 0 : k === 2 ? plotW : slot * (i + 0.5), h - 2);
+    });
+    ctx.textAlign = 'left';
+    charts.day = {
+      index: index,
+      indexAt: (x) => Math.max(0, Math.min(n - 1, Math.floor(x / slot)))
+    };
+    if (index == null || !d.d[index]) return;
+    const cx = slot * (index + 0.5), py = Y(d.c[index]);
+    ctx.strokeStyle = '#8fa8c0'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(cx, top); ctx.lineTo(cx, h - 12); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(plotW, py); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#22303f'; ctx.fillRect(plotW, py - 7, padR, 14);
+    ctx.fillStyle = '#dfe8f2'; ctx.font = '9px sans-serif';
+    ctx.fillText(d.c[index].toFixed(2), plotW + 4, py + 3);
+    const prevC = index ? d.c[index - 1] : d.c[index];
+    const pctv = prevC ? (d.c[index] / prevC - 1) * 100 : 0;
+    const vt = typeof vs[index] === 'number' ? ' 量' + volText(vs[index]) : '';
+    const text = `${String(d.d[index]).slice(5)} 开${d.o[index]} 高${d.h[index]} 低${d.l[index]} 收${d.c[index]} ${sign(pctv)}%${vt}`;
+    ctx.font = '9px sans-serif';
+    const tw = ctx.measureText(text).width + 10;
+    const tx = Math.max(0, Math.min(cx + 8, plotW - tw));
+    ctx.fillStyle = 'rgba(10,15,22,.9)'; ctx.fillRect(tx, top + 1, tw, 15);
+    ctx.fillStyle = '#cfe2f8'; ctx.fillText(text, tx + 5, top + 11.5);
+  }
+
+  function paintDetail() {
+    const data = state.data;
+    if (!data) return;
+    drawIntraday(data, charts.min && charts.min.index);
+    drawDaily(data, charts.day && charts.day.index);
+  }
+
+  function bindCrosshair(id, kind) {
+    const canvas = el(id);
+    if (!canvas) return;
+    let active = false;
+    const apply = (event) => {
+      const chart = charts[kind];
+      if (!chart) return;
+      const rect = canvas.getBoundingClientRect();
+      chart.index = chart.indexAt(event.clientX - rect.left);
+      paintDetail();
+    };
+    canvas.addEventListener('pointerdown', (event) => { active = true; apply(event); });
+    canvas.addEventListener('pointermove', (event) => {
+      if (active || event.pointerType === 'mouse') apply(event);
+    });
+    canvas.addEventListener('pointerup', () => { active = false; });
+    canvas.addEventListener('pointercancel', () => { active = false; });
+  }
+
+  // 近 N 日最大涨幅（与卡片口径一致：区间最高/最低价，先高后低为负、先低后高为正）
+  function rangeMaxReturn(candles, days) {
+    const list = (candles || []).slice(-days);
+    if (list.length < 2) return null;
+    let hi = 0, lo = 0;
+    list.forEach((candle, i) => {
+      if (candle.high > list[hi].high) hi = i;
+      if (candle.low < list[lo].low) lo = i;
+    });
+    const high = list[hi].high, low = list[lo].low;
+    if (!(high > 0) || !(low > 0)) return null;
+    return hi < lo ? (low - high) / high * 100 : (high - low) / low * 100;
+  }
+
+  function dayLabel(raw) {
+    const text = String(raw || '');
+    return /^\d{8}$/.test(text) ? text.slice(0, 4) + '-' + text.slice(4, 6) + '-' + text.slice(6) : text;
+  }
+
+  async function load() {
+    if (!CODE) { el('body').innerHTML = '<div class="empty">缺少股票代码</div>'; return; }
+    let quote = {};
+    try { quote = (await fetchStockQuotes([CODE]))[0] || {}; } catch (e) { quote = {}; }
+    let minute = { points: [], date: '' };
+    try { minute = await fetchMinute(CODE); } catch (e) { minute = { points: [], date: '' }; }
+    let candles = [];
+    try { candles = await fetchDailyCandles(CODE, 60); } catch (e) { candles = []; }
+    if (candles.length && quote && !quote.error) candles = withLiveBar(candles, quote);
+    candles = candles.slice(-60);
+
+    const points = minute.points || [];
+    const last = points.length ? points[points.length - 1].price : quote.last_px;
+    const prevClose = quote.prev_close || (points.length ? points[0].price : null);
+    const day = dayLabel(minute.date) || (candles.length ? candles[candles.length - 1].date : '');
+    state.data = {
+      name: quote.name || NAME,
+      day: day,
+      prev_close: prevClose,
+      intraday: {
+        p: points.map((p) => p.price),
+        v: points.map((p) => p.volume || 0),
+        a: points.map((p) => p.avgPrice || p.price),
+        t: points.map((p) => p.time)
+      },
+      daily: {
+        d: candles.map((c) => c.date),
+        o: candles.map((c) => c.open),
+        h: candles.map((c) => c.high),
+        l: candles.map((c) => c.low),
+        c: candles.map((c) => c.close),
+        v: candles.map((c) => c.volume)
+      }
+    };
+
+    const pct = last && prevClose ? (last / prevClose - 1) * 100 : quote.px_change_rate;
+    el('title').textContent = `${quote.name || NAME} ${extractDigits(CODE)} ${sign(pct)}%`;
+
+    const rel = (v) => (typeof v === 'number' && prevClose ? (v / prevClose - 1) * 100 : null);
+    const pchip = (label, v) => {
+      const value = rel(v);
+      return `<span>${label} <b class="${cls(value)}">${value == null ? '—' : sign(value) + '%'}</b></span>`;
+    };
+    const vchip = (label, v, suffix) => `<span>${label} <b>${typeof v === 'number' && isFinite(v) ? v.toFixed(2) + (suffix || '%') : '—'}</b></span>`;
+    const ranges = [5, 10, 20].map((days) => {
+      const value = rangeMaxReturn(candles, days);
+      return `<span>近${days}日最大涨幅 <b class="${cls(value)}">${value == null ? '—' : sign(value) + '%'}</b></span>`;
+    }).join('');
+
+    el('body').innerHTML = `
+      <div class="dsec">
+        <h2>当日分时<small id="minMeta"></small></h2>
+        <div class="dchips">${pchip('开', quote.open)}${pchip('低', quote.low)}${pchip('高', quote.high)}${pchip('现', last)}${vchip('换手', quote.turnover_ratio)}</div>
+        <canvas id="cMin"></canvas>
+      </div>
+      <div class="dsec">
+        <h2>近 60 日 K 线<small>副图：成交量</small></h2>
+        <div class="dchips">${ranges}</div>
+        <canvas id="cDay"></canvas>
+      </div>`;
+    if (minute.date) el('minMeta').textContent = dayLabel(minute.date) + ' 更新 ' + new Date().toTimeString().slice(0, 5);
+    paintDetail();
+    bindCrosshair('cMin', 'min');
+    bindCrosshair('cDay', 'day');
+  }
+
+  function close() {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'stockPopClose' }, '*');
+    } else if (history.length > 1) {
+      history.back();
+    }
+  }
+
+  el('close').addEventListener('click', close);
+  window.addEventListener('resize', () => { if (state.data) paintDetail(); });
+  load().catch((error) => {
+    el('body').innerHTML = '<div class="empty">加载失败：' + esc(error.message) + '</div>';
+  });
+})();
+</script>
+</body>
+</html>

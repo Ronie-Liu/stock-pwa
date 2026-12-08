@@ -41,6 +41,11 @@
   .up { color:var(--up); } .down { color:var(--down); }
   .add { padding:1px 9px; border:1px solid #2b4055; border-radius:10px; background:#14212e; color:#cfe0ef; font:11px/1.5 inherit; }
   .add.done { border-color:#2f4a3e; color:#6f8f7f; }
+  .name { cursor:pointer; color:#cfe2f8; }
+  .name:active { opacity:.6; }
+  #pop { position:fixed; inset:0; z-index:50; background:#0a0f16; display:none; }
+  #pop.open { display:block; }
+  #pop iframe { width:100%; height:100%; border:0; display:block; background:#0a0f16; }
   .hint { margin:8px 14px 0; color:#55677c; font-size:10px; line-height:1.6; }
   .empty { padding:16px; color:var(--sub); font-size:11px; text-align:center; }
 </style>
@@ -83,6 +88,8 @@
   </div>
   <div id="segs-ov"></div>
 </section>
+
+<div id="pop"><iframe id="popFrame" title="个股行情"></iframe></div>
 
 <script>
 (function () {
@@ -209,7 +216,7 @@
         <table><tbody>
           ${(group.list || []).map((stock) => `
             <tr>
-              <td>${stock.name}</td>
+              <td><span class="name" data-code="${stock.code}" data-name="${stock.name}">${stock.name}</span></td>
               <td class="code">${stock.code}</td>
               <td class="num ${tone(stock.chg)}">${stock.chg > 0 ? '+' : ''}${stock.chg.toFixed(2)}%</td>
               <td class="num"><button class="add" data-code="${stock.code}" data-name="${stock.name}">＋自选</button></td>
@@ -291,6 +298,24 @@
         button.textContent = result === 'ok' ? '已加入' : '已在';
       }
     });
+  });
+
+  function openPopup(code, name) {
+    const frame = document.getElementById('popFrame');
+    frame.src = '/popup.html?code=' + encodeURIComponent(code) + '&name=' + encodeURIComponent(name || '') + '&v=20261209a';
+    document.getElementById('pop').classList.add('open');
+  }
+
+  document.addEventListener('click', (event) => {
+    const node = event.target.closest('.name[data-code]');
+    if (node) openPopup(node.dataset.code, node.dataset.name);
+  });
+
+  window.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'stockPopClose') {
+      document.getElementById('popFrame').src = 'about:blank';
+      document.getElementById('pop').classList.remove('open');
+    }
   });
 
   (function boot() {
