@@ -1168,6 +1168,51 @@ function rangeMaxReturn(candles, days) {
   return hi < lo ? (low - high) / high * 100 : (high - low) / low * 100;
 }
 
+/* 北交所日K：腾讯无历史数据，改用新浪 JSONP（script 标签加载，天然免 CORS）。 */
+function fetchSinaDaily(code, count) {
+  return new Promise((resolve, reject) => {
+    const tcode = typeof stdToTencent === 'function' ? stdToTencent(code) : String(code);
+    const cb = 'sina_k_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+    const url = 'https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20' + cb
+      + '=/CN_MarketData.getKLineData?symbol=' + tcode + '&scale=240&ma=no&datalen=' + (count || 30);
+    const script = document.createElement('script');
+    let done = false;
+    let timer = null;
+    const finish = (fn, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      script.remove();
+      try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+      fn(value);
+    };
+    timer = setTimeout(() => finish(reject, new Error('新浪K线超时')), 12000);
+    script.src = url;
+    script.referrerPolicy = 'no-referrer';
+    script.onload = () => {
+      const rows = window[cb];
+      if (!Array.isArray(rows) || !rows.length) { finish(reject, new Error('新浪K线为空')); return; }
+      finish(resolve, rows.map((row) => ({
+        date: row.day,
+        open: parseFloat(row.open),
+        close: parseFloat(row.close),
+        high: parseFloat(row.high),
+        low: parseFloat(row.low),
+        volume: parseFloat(row.volume) || 0
+      })));
+    };
+    script.onerror = () => finish(reject, new Error('新浪K线加载失败'));
+    document.head.appendChild(script);
+  });
+}
+
+async function fetchDailyCandles(code, count) {
+  const tcode = typeof stdToTencent === 'function' ? stdToTencent(code) : String(code);
+  if (tcode.indexOf('bj') === 0) return fetchSinaDaily(code, count);
+  const result = await fetchKLine(code, count);
+  return (result && result.candles) || [];
+}
+
 function fillRangeMax(card, candles) {
   RANGE_DAYS.forEach((days) => {
     const el = card.querySelector(`.range-max[data-days="${days}"]`);
@@ -1194,8 +1239,8 @@ async function hydrateRangeMax(container, quotes) {
       try {
         let entry = RANGE_CACHE.get(code);
         if (!entry || Date.now() - entry.at > RANGE_TTL) {
-          const result = typeof fetchKLine === 'function' ? await fetchKLine(code, 30) : null;
-          entry = { at: Date.now(), candles: (result && result.candles) || [] };
+          const candles = await fetchDailyCandles(code, 30);
+          entry = { at: Date.now(), candles };
           RANGE_CACHE.set(code, entry);
         }
         if (!entry.candles.length) continue;
