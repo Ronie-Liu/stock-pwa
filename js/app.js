@@ -278,8 +278,9 @@ async function refreshWatchlistQuotes() {
   // 重新绑定卡片事件
   bindCardEvents(listContainer, false);
 
-  // 补算近 5/10/20 日最大涨幅
+  // 补算近 5/10/20 日最大涨幅 + 实时量比
   if (typeof hydrateRangeMax === 'function') hydrateRangeMax(listContainer, watchlistQuotes);
+  if (typeof hydrateVolumeRatio === 'function') hydrateVolumeRatio(listContainer, watchlistQuotes);
 }
 
 function sortWatchlistStocks(stocks, quotes) {
@@ -383,8 +384,9 @@ async function refreshHoldingsQuotes() {
 
   bindCardEvents(listContainer, true);
 
-  // 补算近 5/10/20 日最大涨幅
+  // 补算近 5/10/20 日最大涨幅 + 实时量比
   if (typeof hydrateRangeMax === 'function') hydrateRangeMax(listContainer, holdingsQuotes);
+  if (typeof hydrateVolumeRatio === 'function') hydrateVolumeRatio(listContainer, holdingsQuotes);
 }
 
 function sortHoldingsStocks(stocks, quotes) {

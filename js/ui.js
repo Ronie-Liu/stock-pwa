@@ -143,12 +143,6 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
     else if (changeRate < 0) { changeClass = 'down'; changeColor = 'color:var(--down-color)'; }
   }
 
-  // 计算实时倍数
-  let multiple = null;
-  if (price && stock.buy_price && stock.buy_price > 0) {
-    multiple = price / stock.buy_price;
-  }
-
   // 持仓股：计算目标达成率
   let targetRate = null;
   if (isHoldings && price && stock.target_price && stock.target_price > 0) {
@@ -177,8 +171,8 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
           <span class="data-value bold" style="${changeColor}">${formatPrice(price)}</span>
         </div>
         <div class="data-col">
-          <span class="data-label">实时倍数</span>
-          <span class="data-badge-multiple">${multiple ? multiple.toFixed(2) + 'x' : '--'}</span>
+          <span class="data-label">实时量比</span>
+          <span class="data-value bold volume-ratio">--</span>
         </div>
         <div class="data-col">
           <span class="data-label">目标达成率</span>
@@ -198,8 +192,8 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
           <span class="data-value bold" style="${changeColor}">${formatPrice(price)}</span>
         </div>
         <div class="data-col">
-          <span class="data-label">实时倍数</span>
-          <span class="data-badge-multiple">${multiple ? multiple.toFixed(2) + 'x' : '--'}</span>
+          <span class="data-label">实时量比</span>
+          <span class="data-value bold volume-ratio">--</span>
         </div>
         <div class="data-col">
           <span class="data-label">换手率</span>
@@ -1206,6 +1200,112 @@ async function hydrateRangeMax(container, quotes) {
         }
         if (!entry.candles.length) continue;
         fillRangeMax(card, withLiveBar(entry.candles, quoteMap.get(code) || null));
+      } catch (error) {
+        /* 保留占位 -- */
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, cards.length) }, worker));
+}
+
+// ===== 实时量比（开盘至今成交量 ÷ 昨日同期成交量） =====
+const VOLUME_CACHE = new Map();
+const VOLUME_TTL = 10 * 60 * 1000;
+
+function shanghaiMinutes(date) {
+  const fmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false
+  });
+  const parts = Object.fromEntries(fmt.formatToParts(date || new Date()).map((p) => [p.type, p.value]));
+  return parseInt(parts.hour, 10) * 60 + parseInt(parts.minute, 10);
+}
+
+/* 取与当前时刻可比的分时截止分钟：午休按 11:30，收盘后按 15:00，开盘前返回 null。 */
+function volumeCutoff(date) {
+  const minutes = shanghaiMinutes(date);
+  if (minutes < 570) return null;
+  if (minutes <= 690) return minutes;
+  if (minutes < 780) return 690;
+  return Math.min(minutes, 900);
+}
+
+function cumulativeVolume(lines, cutoff) {
+  let volume = null;
+  (lines || []).forEach((line) => {
+    const parts = String(line).split(' ');
+    if (parts.length < 3) return;
+    const hm = parts[0];
+    const minute = parseInt(hm.slice(0, 2), 10) * 60 + parseInt(hm.slice(2, 4), 10);
+    if (minute > cutoff) return;
+    const value = parseFloat(parts[2]);
+    if (Number.isFinite(value)) volume = value;
+  });
+  return volume;
+}
+
+/* 腾讯近 5 个交易日分时（每行：时间 价格 累计成交量(手) 累计成交额），失败切换域名重试。 */
+async function fetchDayMinutes(tcode) {
+  const hosts = ['https://ifzq.gtimg.cn', 'https://web.ifzq.gtimg.cn'];
+  let lastError = null;
+  for (const host of hosts) {
+    try {
+      const response = await fetch(host + '/appstock/app/day/query?code=' + tcode,
+        { signal: AbortSignal.timeout(12000) });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const text = await response.text();
+      if (text.indexOf('waf.tencent.com') >= 0 || text.trim().charAt(0) !== '{') throw new Error('被WAF拦截');
+      const json = JSON.parse(text);
+      const days = (json.data && json.data[tcode] && json.data[tcode].data) || [];
+      if (!days.length) throw new Error('无分时数据');
+      return days;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError || new Error('分时获取失败');
+}
+
+function fillVolumeRatio(card, ratio) {
+  const el = card.querySelector('.volume-ratio');
+  if (!el) return;
+  if (!Number.isFinite(ratio)) { el.textContent = '--'; el.style.color = ''; return; }
+  el.textContent = ratio.toFixed(2);
+  el.style.color = ratio >= 1 ? 'var(--up-color)' : 'var(--down-color)';
+}
+
+/* 卡片渲染后异步补算，分时按 10 分钟缓存；开盘前不计算。 */
+async function hydrateVolumeRatio(container, quotes) {
+  const cards = Array.from((container || document).querySelectorAll('.stock-card'));
+  if (!cards.length) return;
+  const cutoff = volumeCutoff(new Date());
+  if (cutoff === null) {
+    cards.forEach((card) => fillVolumeRatio(card, null));
+    return;
+  }
+  const quoteMap = new Map((quotes || []).map((q) => [q.code, q]));
+  const todayKey = shanghaiDay().replace(/-/g, '');
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < cards.length) {
+      const card = cards[cursor++];
+      const code = card.dataset.stockCode;
+      const quote = quoteMap.get(code);
+      if (!code || !quote || quote.error || !(quote.volume > 0)) continue;
+      try {
+        let entry = VOLUME_CACHE.get(code);
+        if (!entry || Date.now() - entry.at > VOLUME_TTL) {
+          const tcode = typeof stdToTencent === 'function' ? stdToTencent(code) : code;
+          entry = { at: Date.now(), days: await fetchDayMinutes(tcode) };
+          VOLUME_CACHE.set(code, entry);
+        }
+        const days = entry.days || [];
+        const previous = days
+          .filter((day) => day.date < todayKey)
+          .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+        if (!previous) continue;
+        const base = cumulativeVolume(previous.data, cutoff);
+        if (!(base > 0)) continue;
+        fillVolumeRatio(card, quote.volume / base);
       } catch (error) {
         /* 保留占位 -- */
       }
