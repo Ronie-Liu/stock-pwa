@@ -1143,7 +1143,7 @@ function showStockPopup(code, name) {
   let box = document.createElement('div');
   box.id = 'stock-popup';
   box.style.cssText = 'position:fixed;inset:0;z-index:300;background:#0a0f16;';
-  box.innerHTML = `<iframe src="/popup.html?code=${encodeURIComponent(code)}&name=${encodeURIComponent(name || '')}&v=20261209a"`
+  box.innerHTML = `<iframe src="/popup.html?code=${encodeURIComponent(code)}&name=${encodeURIComponent(name || '')}&v=20261209c"`
     + ' style="width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>';
   document.getElementById('app').appendChild(box);
 }

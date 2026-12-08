@@ -31,7 +31,14 @@ async function fetchStockQuotesBatch(codes) {
     clearTimeout(timeout);
 
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    let text = await resp.text();
+    // 腾讯行情返回 GBK 编码，直接 text() 会按 UTF-8 解码导致中文名乱码
+    let buffer = await resp.arrayBuffer();
+    let text;
+    try {
+      text = new TextDecoder('gbk').decode(buffer);
+    } catch (e) {
+      text = new TextDecoder('utf-8').decode(buffer);
+    }
     return parseTencentQuotes(text, codes);
   } catch (e) {
     console.error('批量行情失败:', e.message);
@@ -41,7 +48,10 @@ async function fetchStockQuotesBatch(codes) {
       try {
         let tcode = stdToTencent(code);
         let r = await fetch('https://qt.gtimg.cn/q=' + tcode, { signal: AbortSignal.timeout(5000) });
-        let txt = await r.text();
+        let buf = await r.arrayBuffer();
+        let txt;
+        try { txt = new TextDecoder('gbk').decode(buf); }
+        catch (e0) { txt = new TextDecoder('utf-8').decode(buf); }
         let parsed = parseTencentQuotes(txt, [code]);
         results.push(...parsed);
       } catch (e2) {
@@ -90,6 +100,8 @@ function parseTencentQuotes(text, codes) {
     let low = parseFloat(fields[34]);
     let open = parseFloat(fields[5]);
     let volume = parseFloat(fields[6]);
+    // [30]=行情时间（如 20261208153003），用于判断行情是否为当日
+    let tradeTime = String(fields[30] || '').trim();
 
     results.push({
       code: stdCode,
@@ -102,6 +114,8 @@ function parseTencentQuotes(text, codes) {
       low: low,
       open: open,
       volume: volume,
+      trade_date: /^\d{8}/.test(tradeTime) ? tradeTime.slice(0, 8) : null,
+      trade_time: tradeTime || null,
       error: null
     });
   }

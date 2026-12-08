@@ -1131,6 +1131,8 @@ function shanghaiDay(date) {
 function withLiveBar(candles, quote) {
   if (!candles || !candles.length || !quote || quote.error || !(quote.last_px > 0)) return candles;
   const day = shanghaiDay();
+  // 行情还是上一交易日（盘前/停牌）时，不能把它当成今日 K 线
+  if (quote.trade_date && quote.trade_date !== day.replace(/-/g, '')) return candles;
   const last = candles[candles.length - 1];
   const high = quote.high > 0 ? quote.high : quote.last_px;
   const low = quote.low > 0 ? quote.low : quote.last_px;
