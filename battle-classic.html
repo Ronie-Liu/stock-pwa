@@ -494,11 +494,11 @@
     [{ v: 30, pos: 'rgba(141,153,168,0.5)', neg: 'rgba(141,153,168,0.5)' },
       { v: 50, pos: 'rgba(227,162,92,0.6)', neg: 'rgba(227,162,92,0.6)' },
       { v: 100, pos: 'rgba(239,107,120,0.7)', neg: 'rgba(63,195,155,0.7)' }].forEach(({ v, pos, neg }) => {
-      if (wide && v < 100) return;
+      const showLabel = !(wide && v < 100);
       guides.push({ yAxis: v, lineStyle: { color: pos, type: 'dashed', width: 1 },
-        label: { show: true, position: 'insideEndTop', formatter: `+${v}`, color: pos, fontSize: 9 } });
+        label: { show: showLabel, position: 'insideEndTop', formatter: `+${v}`, color: pos, fontSize: 9 } });
       guides.push({ yAxis: -v, lineStyle: { color: neg, type: 'dashed', width: 1 },
-        label: { show: true, position: 'insideEndBottom', formatter: `-${v}`, color: neg, fontSize: 9 } });
+        label: { show: showLabel, position: 'insideEndBottom', formatter: `-${v}`, color: neg, fontSize: 9 } });
     });
     const last = points[points.length - 1];
     meta.textContent = `${new Set(points.map((p) => p.time.slice(0, 10))).size} 个交易日 · ${points.length} 点 · 最新 ${last.time.slice(5, 16)} ${signed(last.net)}`;
