@@ -220,7 +220,7 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
           <span class="change-text ${changeClass}">${formatPercent(changeRate)}</span>
           <div class="card-actions">
             <button data-action="edit" title="编辑">${ICONS.edit}</button>
-            <button data-action="${isHoldings ? 'move-back' : 'move-to-holdings'}" title="${isHoldings ? '移回自选' : '移至持仓'}">${ICONS.move}</button>
+            ${isHoldings ? '' : `<button data-action="move-to-holdings" title="移至持仓">${ICONS.move}</button>`}
             <button data-action="delete" title="删除">${ICONS.delete}</button>
           </div>
         </div>
@@ -252,7 +252,7 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
 
 function renderStockList(stocks, quotes, isHoldings) {
   if (!stocks || stocks.length === 0) {
-    let typeName = isHoldings ? '持仓股' : '自选股';
+    let typeName = '自选股';
     return `
       <div class="empty-state">
         ${ICONS.empty}
@@ -281,7 +281,7 @@ function renderModal(title, content) {
 }
 
 function showAddStockModal(isHoldings) {
-  let title = isHoldings ? '添加持仓股' : '添加自选股';
+  let title = '添加自选股';
   let html = renderModal(title, `
     <div class="form-group">
       <label>股票代码或名称</label>

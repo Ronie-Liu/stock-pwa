@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0f16">
+<title>AI硬件链</title>
+<style>
+  :root { --bg:#0a0f16; --card:#0c141d; --line:#1b2836; --ink:#dfe8f2; --sub:#7f91a6;
+    --up:#ef6b78; --down:#3fc39b; --cn:#e3a25c; --ov:#6ba6f2; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.5 "PingFang SC","Microsoft YaHei",sans-serif;
+    padding-bottom:20px; }
+  header { position:sticky; top:0; z-index:5; padding:9px 12px 8px; background:rgba(10,15,22,.96); border-bottom:1px solid var(--line); }
+  .row { display:flex; align-items:center; gap:8px; }
+  h1 { margin:0; font-size:15px; letter-spacing:.4px; }
+  .meta { margin-left:auto; color:var(--sub); font-size:10px; }
+  .chips { display:flex; gap:6px; margin-top:8px; overflow-x:auto; }
+  .chips button { flex:0 0 auto; padding:5px 13px; border:1px solid #22303f; border-radius:16px; background:#111b26;
+    color:#9fb0c2; font:12px/1.4 inherit; }
+  .chips button.on { border-color:#3f6b58; background:#1d3a31; color:#d6efe2; }
+  .stats { display:flex; gap:8px; margin:8px 12px 0; font-size:11px; color:var(--sub); flex-wrap:wrap; }
+  .stats b { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .stats .cn b { color:var(--cn); }
+  .stats .ov b { color:var(--ov); }
+  .card { margin:8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--card); overflow:hidden; }
+  .card h2 { margin:0; padding:8px 12px; font-size:12px; color:#c8d8e8; font-weight:600;
+    border-bottom:1px solid #16222e; display:flex; justify-content:space-between; gap:8px; }
+  .card h2 span { color:var(--sub); font-size:10px; font-weight:400; }
+  .chart { width:100%; height:210px; }
+  .chart.tall { height:260px; }
+  .chart.bars { height:230px; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { padding:5px 10px; border-bottom:1px solid #131e29; text-align:left; white-space:nowrap; }
+  th { color:var(--sub); font-size:10px; font-weight:400; }
+  tr:last-child td { border-bottom:0; }
+  td.num { font-variant-numeric:tabular-nums; text-align:right; }
+  td.code { color:var(--sub); font-size:10px; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .add { padding:1px 9px; border:1px solid #2b4055; border-radius:10px; background:#14212e; color:#cfe0ef; font:11px/1.5 inherit; }
+  .add.done { border-color:#2f4a3e; color:#6f8f7f; }
+  .hint { margin:8px 14px 0; color:#55677c; font-size:10px; line-height:1.6; }
+  .empty { padding:16px; color:var(--sub); font-size:11px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><h1>AI硬件链</h1><span class="meta" id="meta">加载中…</span></div>
+  <div class="chips" id="views">
+    <button type="button" data-view="index" class="on">指数PK</button>
+    <button type="button" data-view="cn">国产链</button>
+    <button type="button" data-view="ov">海外链</button>
+  </div>
+</header>
+
+<section id="view-index">
+  <div class="stats" id="stats"></div>
+  <div class="card">
+    <h2>近20交易日 指数PK（归一化）<span id="day-label"></span></h2>
+    <div class="chart" id="chart1"></div>
+  </div>
+  <div class="card">
+    <h2>盘中 5 分钟指数PK（成份等权自算）<span id="intra-label"></span></h2>
+    <div class="chart tall" id="chart2"></div>
+  </div>
+  <p class="hint">指数 = 成份股（现价/昨收-1）等权平均；盘中以当日开盘价为 0% 基线。成交额为成份股 Σ(现价×成交量) 折算亿元。</p>
+</section>
+
+<section id="view-cn" hidden>
+  <div class="card">
+    <h2>各环节近20交易日收益PK<span id="seg-label-cn"></span></h2>
+    <div class="chart bars" id="chart3"></div>
+  </div>
+  <div id="segs-cn"></div>
+</section>
+
+<section id="view-ov" hidden>
+  <div class="card">
+    <h2>各环节近20交易日收益PK<span id="seg-label-ov"></span></h2>
+    <div class="chart bars" id="chart4"></div>
+  </div>
+  <div id="segs-ov"></div>
+</section>
+
+<script>
+(function () {
+  const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/ai_chain.json';
+  const VIEWS = ['index', 'cn', 'ov'];
+  const NAMES = { cn: '国产链', ov: '海外链' };
+  const state = { view: 'index', pack: null, charts: {}, loading: false };
+  const fix = (v) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(2) + '%' : '—');
+  const tone = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
+
+  function markMeta() {
+    const pack = state.pack;
+    if (!pack) return;
+    document.getElementById('meta').textContent =
+      `${pack.day || ''} 收盘 · 更新 ${(pack.generated_at || '').slice(11, 16)}`;
+  }
+
+  function chart(id) {
+    if (!state.charts[id]) state.charts[id] = echarts.init(document.getElementById(id), null, { renderer: 'canvas' });
+    return state.charts[id];
+  }
+
+  function renderStats() {
+    const pack = state.pack;
+    const daily = pack.daily || {};
+    const intra = pack.intraday || {};
+    const last = (arr) => (arr && arr.length ? arr[arr.length - 1] : null);
+    const cnLast = last(intra.cn);
+    const ovLast = last(intra.ov);
+    document.getElementById('stats').innerHTML =
+      `<span class="cn">20日 国产 <b>${fix(daily.cn && daily.cn.ret20)}</b></span>`
+      + `<span class="ov">20日 海外 <b>${fix(daily.ov && daily.ov.ret20)}</b></span>`
+      + `<span class="cn">盘中 国产 <b>${fix(cnLast)}</b></span>`
+      + `<span class="ov">盘中 海外 <b>${fix(ovLast)}</b></span>`;
+    document.getElementById('day-label').textContent = pack.day ? `${pack.day} 收盘` : '';
+    document.getElementById('intra-label').textContent = intra.date
+      ? `${intra.date} ${(intra.times || []).slice(-1)[0] || ''}` : '暂无盘中数据';
+  }
+
+  function renderDaily() {
+    const pack = state.pack;
+    const daily = pack.daily || {};
+    const dates = ((daily.cn || {}).dates || []).map((d) => d.slice(5));
+    chart('chart1').setOption({
+      animation: false,
+      grid: { left: 42, right: 14, top: 18, bottom: 24 },
+      tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : v.toFixed(2)) },
+      legend: { data: ['国产链', '海外链'], top: 0, right: 8, itemWidth: 12, itemHeight: 8, textStyle: { color: '#9fb0c2', fontSize: 10 } },
+      xAxis: { type: 'category', data: dates, axisLabel: { color: '#7f91a6', fontSize: 9 }, axisLine: { lineStyle: { color: '#22303f' } } },
+      yAxis: { type: 'value', scale: true, axisLabel: { color: '#7f91a6', fontSize: 9 }, splitLine: { lineStyle: { color: '#15202b' } } },
+      series: [
+        { name: '国产链', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 1.6, color: '#e3a25c' }, itemStyle: { color: '#e3a25c' }, data: (daily.cn || {}).values || [] },
+        { name: '海外链', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 1.6, color: '#6ba6f2' }, itemStyle: { color: '#6ba6f2' }, data: (daily.ov || {}).values || [] }
+      ]
+    }, { notMerge: true });
+  }
+
+  function renderIntraday() {
+    const pack = state.pack;
+    const intra = pack.intraday || {};
+    const times = intra.times || [];
+    const amount = intra.amount || {};
+    chart('chart2').setOption({
+      animation: false,
+      legend: {
+        data: ['国产指数', '海外指数', '国产成交额', '海外成交额'], top: 0, left: 'center',
+        itemWidth: 12, itemHeight: 8, textStyle: { color: '#9fb0c2', fontSize: 10 }
+      },
+      tooltip: { trigger: 'axis' },
+      axisPointer: { link: [{ xAxisIndex: 'all' }] },
+      grid: [
+        { left: 44, right: 14, top: 26, height: '48%' },
+        { left: 44, right: 14, top: '74%', height: '17%' }
+      ],
+      xAxis: [
+        { type: 'category', data: times, gridIndex: 0, axisLabel: { show: false }, axisLine: { lineStyle: { color: '#22303f' } } },
+        { type: 'category', data: times, gridIndex: 1, axisLabel: { color: '#7f91a6', fontSize: 9, interval: Math.max(0, Math.ceil(times.length / 6) - 1) }, axisLine: { lineStyle: { color: '#22303f' } } }
+      ],
+      yAxis: [
+        { type: 'value', gridIndex: 0, axisLabel: { color: '#7f91a6', fontSize: 9, formatter: '{value}%' }, splitLine: { lineStyle: { color: '#15202b' } } },
+        { type: 'value', gridIndex: 1, name: '亿元', nameTextStyle: { color: '#5b6c80', fontSize: 9 }, axisLabel: { color: '#7f91a6', fontSize: 9 }, splitLine: { show: false } }
+      ],
+      series: [
+        { name: '国产指数', type: 'line', xAxisIndex: 0, yAxisIndex: 0, smooth: true, symbol: 'none', lineStyle: { width: 1.6, color: '#e3a25c' }, itemStyle: { color: '#e3a25c' }, data: intra.cn || [] },
+        { name: '海外指数', type: 'line', xAxisIndex: 0, yAxisIndex: 0, smooth: true, symbol: 'none', lineStyle: { width: 1.6, color: '#6ba6f2' }, itemStyle: { color: '#6ba6f2' }, data: intra.ov || [] },
+        { name: '国产成交额', type: 'line', xAxisIndex: 1, yAxisIndex: 1, smooth: true, symbol: 'none', lineStyle: { width: 1, color: '#a97b42' }, areaStyle: { color: 'rgba(227,162,92,.14)' }, data: amount.cn || [] },
+        { name: '海外成交额', type: 'line', xAxisIndex: 1, yAxisIndex: 1, smooth: true, symbol: 'none', lineStyle: { width: 1, color: '#4b78b0' }, areaStyle: { color: 'rgba(107,166,242,.12)' }, data: amount.ov || [] }
+      ]
+    }, { notMerge: true });
+  }
+
+  function renderSegBars(key, id) {
+    const items = (state.pack.segments || {})[key] || [];
+    const names = items.map((item) => item.seg);
+    const values = items.map((item) => item.ret20);
+    chart(id).setOption({
+      animation: false,
+      grid: { left: 78, right: 34, top: 8, bottom: 18 },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => (v == null ? '—' : v.toFixed(2) + '%') },
+      xAxis: { type: 'value', axisLabel: { color: '#7f91a6', fontSize: 9, formatter: '{value}%' }, splitLine: { lineStyle: { color: '#15202b' } } },
+      yAxis: { type: 'category', data: names, inverse: true, axisLabel: { color: '#9fb0c2', fontSize: 9 }, axisLine: { lineStyle: { color: '#22303f' } } },
+      series: [{
+        type: 'bar', barMaxWidth: 12, data: values.map((v) => ({
+          value: v,
+          itemStyle: { color: v >= 0 ? '#c04a57' : '#2c9469', borderRadius: 2 }
+        })),
+        label: { show: true, position: 'right', color: '#9fb0c2', fontSize: 9, formatter: (p) => (p.value > 0 ? '+' : '') + p.value.toFixed(1) + '%' }
+      }]
+    }, { notMerge: true });
+    const label = document.getElementById('seg-label-' + key);
+    if (label) label.textContent = `${items.length} 个环节`;
+  }
+
+  function renderGroups(key) {
+    const items = (state.pack.stocks || {})[key] || [];
+    const box = document.getElementById('segs-' + key);
+    if (!items.length) {
+      box.innerHTML = '<div class="empty">暂无成份股盘中数据（开盘后每 5 分钟更新）</div>';
+      return;
+    }
+    box.innerHTML = items.map((group) => `
+      <section class="card">
+        <h2>${group.seg}<span class="num ${tone(group.avg)}">等权 ${group.avg > 0 ? '+' : ''}${group.avg.toFixed(2)}% · ${group.n} 只</span></h2>
+        <table><tbody>
+          ${(group.list || []).map((stock) => `
+            <tr>
+              <td>${stock.name}</td>
+              <td class="code">${stock.code}</td>
+              <td class="num ${tone(stock.chg)}">${stock.chg > 0 ? '+' : ''}${stock.chg.toFixed(2)}%</td>
+              <td class="num"><button class="add" data-code="${stock.code}" data-name="${stock.name}">＋自选</button></td>
+            </tr>`).join('')}
+        </tbody></table>
+      </section>`).join('');
+  }
+
+  function render() {
+    if (!state.pack) return;
+    renderStats();
+    renderDaily();
+    renderIntraday();
+    renderSegBars('cn', 'chart3');
+    renderSegBars('ov', 'chart4');
+    renderGroups('cn');
+    renderGroups('ov');
+  }
+
+  async function load() {
+    if (state.loading) return;
+    state.loading = true;
+    try {
+      let pack = null;
+      try {
+        const response = await fetch(OSS + '?t=' + Date.now(), { cache: 'no-store' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        pack = await response.json();
+      } catch (error) {
+        const response = await fetch('/api/v1/ai_chain', { cache: 'no-store' });
+        pack = await response.json();
+      }
+      if (pack && pack.daily) {
+        state.pack = pack;
+        markMeta();
+        render();
+      }
+    } catch (error) {
+      document.getElementById('meta').textContent = '读取失败：' + error.message;
+      const box = document.getElementById('stats');
+      if (box) box.innerHTML = '<span>暂无数据</span>';
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  function switchView(view) {
+    state.view = view;
+    VIEWS.forEach((key) => { document.getElementById('view-' + key).hidden = key !== view; });
+    document.querySelectorAll('#views button').forEach((node) => {
+      node.classList.toggle('on', node.dataset.view === view);
+    });
+    if (state.pack) {
+      requestAnimationFrame(() => {
+        Object.values(state.charts).forEach((item) => item.resize());
+      });
+    }
+  }
+
+  document.getElementById('views').addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (button && button.dataset.view !== state.view) switchView(button.dataset.view);
+  });
+
+  document.querySelectorAll('#segs-cn, #segs-ov').forEach((box) => {
+    box.addEventListener('click', async (event) => {
+      const button = event.target.closest('.add');
+      if (!button || button.classList.contains('done')) return;
+      const parent = window.parent;
+      if (!parent || typeof parent.addStockToWatch !== 'function') {
+        button.textContent = '请打开主应用';
+        return;
+      }
+      button.disabled = true;
+      const result = await parent.addStockToWatch(button.dataset.code, button.dataset.name);
+      button.disabled = false;
+      if (result === 'ok' || result === 'exists') {
+        button.classList.add('done');
+        button.textContent = result === 'ok' ? '已加入' : '已在';
+      }
+    });
+  });
+
+  (function boot() {
+    const local = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+    const script = document.createElement('script');
+    script.src = local ? '/echarts.min.js' : 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/echarts.min.js';
+    script.onload = () => { load(); setInterval(load, 300000); };
+    script.onerror = () => { document.getElementById('meta').textContent = '图表组件加载失败'; };
+    document.head.appendChild(script);
+  })();
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  window.addEventListener('resize', () => { Object.values(state.charts).forEach((item) => item.resize()); });
+})();
+</script>
+</body>
+</html>

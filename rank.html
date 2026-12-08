@@ -34,9 +34,14 @@
   .rk { color:var(--sub); font-variant-numeric:tabular-nums; }
   .sub { color:var(--sub); font-size:10px; margin-left:4px; }
   .empty { padding:16px; color:var(--sub); font-size:11px; text-align:center; }
+  body.embed { padding-bottom:12px; }
+  body.embed header { padding-top:6px; }
 </style>
 </head>
 <body>
+<script>
+  if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');
+</script>
 <header>
   <div class="row"><h1>板块排名 · 5 分钟</h1><span class="meta" id="meta">加载中…</span></div>
   <div class="chips" id="levels">

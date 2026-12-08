@@ -329,14 +329,14 @@ function bindWatchlistEvents(container) {
   }
 }
 
-// ===== Tab 2: 持仓股管理 =====
+// ===== Tab 2: 自选股管理 =====
 
 async function renderHoldingsPage() {
   let container = document.getElementById('page-holdings');
   if (!container) return;
 
-  let subtitle = `共 ${holdingsStocks.length} 只持仓股`;
-  container.innerHTML = renderPageHeader('持仓股管理', subtitle,
+  let subtitle = `共 ${holdingsStocks.length} 只自选股`;
+  container.innerHTML = renderPageHeader('自选股', subtitle,
     `<button class="btn btn-sm btn-primary" id="btn-add-holdings">＋ 添加</button>
      <button class="btn btn-sm" id="btn-refresh-holdings">🔄 刷新</button>`
   );
@@ -349,7 +349,7 @@ async function renderHoldingsPage() {
     listContainer.innerHTML = `
       <div class="empty-state">
         ${ICONS.empty}
-        <p>暂无持仓股<br>点击「添加」录入持仓信息</p>
+        <p>暂无自选股<br>点击「添加」添加自选股</p>
       </div>`;
   } else {
     listContainer.innerHTML = '<div class="loading-indicator"><span class="spinner"></span> 加载行情中...</div>';
@@ -1099,6 +1099,27 @@ function bindThirdBoardEvents(container) {
 
 // ===== 全局回调（给模态弹窗用） =====
 
+// AI硬件链页（iframe）调用：把成份股加入自选股（当前唯一股票列表页 = holdings）
+async function addStockToWatch(code, name) {
+  try {
+    let list = await getAllStocks('holdings');
+    let digits = extractDigits(code);
+    if (list.some(s => extractDigits(s.code) === digits)) {
+      showToast(`${name} 已在自选股中`);
+      return 'exists';
+    }
+    await addStock({ code: normalizeCode(code), name: name, stock_type: 'holdings' });
+    holdingsStocks = await getAllStocks('holdings');
+    if (currentTab === 'holdings') await renderHoldingsPage();
+    showToast(`已加入自选股：${name}`);
+    return 'ok';
+  } catch (e) {
+    showToast('添加失败: ' + e.message, 'error');
+    return 'error';
+  }
+}
+window.addStockToWatch = addStockToWatch;
+
 async function onAddStock(stock) {
   await addStock(stock);
   await refreshCurrentPage();
@@ -1175,7 +1196,7 @@ function registerSW() {
   navigator.serviceWorker.getRegistrations().then((regs) => {
     return Promise.all(regs.map(r => r.unregister()));
   }).then(() => {
-    return navigator.serviceWorker.register('/sw.js?v=20260910e');
+    return navigator.serviceWorker.register('/sw.js?v=20261209a');
   }).then((reg) => {
     console.log('SW 注册成功:', reg.scope);
 

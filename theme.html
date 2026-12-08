@@ -46,6 +46,13 @@
     .row .val { flex: 0 0 52px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
     .row .sub { flex: 0 0 74px; text-align: right; color: #6f8095; font-size: 10px; font-variant-numeric: tabular-nums; }
     .foot { margin: 12px 2px 0; color: #42536a; font-size: 10px; line-height: 1.6; }
+    .subtabs { display: flex; gap: 4px; padding: 2px; margin-bottom: 8px; border: 1px solid #1b262f; border-radius: 8px; background: #0d151e; }
+    .subtabs button { flex: 1 1 0; padding: 6px 0; border: 0; border-radius: 6px; background: transparent; color: #8b9caf; font: 12px/1.4 inherit; }
+    .subtabs button.on { background: #17242f; color: #d6e8f5; }
+    #view-rank { display: none; position: relative; height: calc(100vh - 96px); border: 1px solid #16202c; border-radius: 8px; overflow: hidden; background: #0b131c; }
+    #view-rank iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #0a0f16; }
+    body.rank-view > *:not(.subtabs):not(#view-rank):not(.nav):not(script) { display: none !important; }
+    body.rank-view #view-rank { display: block; }
   </style>
 </head>
 <body>
@@ -53,6 +60,11 @@
   <a href="./index.html">全市场</a>
   <a href="./theme.html" class="active">主题热力</a>
 </div>
+<div class="subtabs" id="subtabs">
+  <button type="button" data-view="heat" class="on">主题热力</button>
+  <button type="button" data-view="rank">板块排名</button>
+</div>
+<div id="view-rank"><iframe src="rank.html?embed=1&v=20261209a" title="板块排名" loading="lazy"></iframe></div>
 <div class="head">
   <div class="title" id="title">主题多空热力<small>当日</small></div>
   <div class="meta" id="meta">加载中…</div>
@@ -592,6 +604,17 @@
     script.onload = () => main();
     script.onerror = () => { document.getElementById('meta').textContent = '图表组件加载失败'; };
     document.head.appendChild(script);
+  })();
+  (function () {
+    const tabs = document.getElementById('subtabs');
+    tabs.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button || button.dataset.view === (document.body.classList.contains('rank-view') ? 'rank' : 'heat')) return;
+      const rank = button.dataset.view === 'rank';
+      document.body.classList.toggle('rank-view', rank);
+      tabs.querySelectorAll('button').forEach((node) => node.classList.toggle('on', node === button));
+      window.dispatchEvent(new Event('resize'));
+    });
   })();
 </script>
 </body>
