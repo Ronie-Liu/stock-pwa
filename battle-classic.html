@@ -59,6 +59,27 @@
     .net-up { color: #ef6b78; }
     .net-down { color: #3fc39b; }
     .net-flat { color: #8d99a8; }
+    .net-head-right { display: flex; align-items: center; gap: 8px; }
+    .rule-link { background: none; border: 0; padding: 0; color: #6ba6f2; font: 10px/1.4 inherit; cursor: pointer; }
+    .advice-row { display: flex; align-items: center; gap: 6px; padding: 4px 2px 5px; border-bottom: 1px solid #131d28; font-size: 10px; color: #a9bccf; }
+    .advice-tag { flex: 0 0 auto; padding: 0 6px; border: 1px solid currentColor; border-radius: 8px; font-size: 9px; line-height: 15px; }
+    .advice-tag.up { color: #ef6b78; }
+    .advice-tag.mid { color: #e3a25c; }
+    .advice-tag.down { color: #3fc39b; }
+    .rule-page { position: fixed; inset: 0; z-index: 99; display: flex; flex-direction: column; background: #0a0f16; }
+    .rule-page[hidden] { display: none; }
+    .rule-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #17212d; font-size: 13px; color: #dfe8f2; }
+    .rule-head button { background: #111b26; color: #b9c8d8; border: 1px solid #22303f; border-radius: 6px; padding: 3px 9px; font: 11px/1.4 inherit; }
+    .rule-body { flex: 1 1 auto; overflow: auto; padding: 10px 12px 30px; -webkit-overflow-scrolling: touch; }
+    .rule-note { color: #6f8095; font-size: 10px; line-height: 1.65; margin: 0 0 9px; }
+    .rule-sec { margin: 14px 0 5px; color: #9db3c8; font-size: 11px; }
+    .rule-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+    .rule-table th, .rule-table td { padding: 4px 3px; border-bottom: 1px solid #131d28; text-align: right; white-space: nowrap; }
+    .rule-table th { color: #8b9caf; font-weight: 500; position: sticky; top: 0; background: #0a0f16; }
+    .rule-table th:first-child, .rule-table td:first-child { text-align: left; }
+    .rule-table td.adv { text-align: left; color: #a9bccf; white-space: normal; }
+    .rule-list { margin: 0; padding-left: 16px; color: #8b9caf; font-size: 10px; line-height: 1.75; }
+    .rule-list b { color: #c9d8e8; font-weight: 500; }
     body.embed .head, body.embed .foot, body.embed .toolbar { display: none; }
     body.embed .wrap { padding: 4px 6px 2px; }
   </style>
@@ -122,9 +143,48 @@
     <div id="net-chart"></div>
     <div class="block-head">
       <span class="block-title">今日 5 分钟净差 · 全A指数涨幅</span>
-      <span class="block-meta" id="net-list-meta">—</span>
+      <span class="net-head-right">
+        <span class="block-meta" id="net-list-meta">—</span>
+        <button type="button" class="rule-link" id="rule-open">历史规律说明 ›</button>
+      </span>
     </div>
     <div class="net-list" id="net-list"></div>
+  </section>
+  <section class="rule-page" id="rule-page" hidden>
+    <div class="rule-head">
+      <button type="button" id="rule-close">‹ 返回</button>
+      <b>9:35 净差 · 历史规律</b>
+    </div>
+    <div class="rule-body">
+      <p class="rule-note">口径：开盘 09:35 的多空净差（多头家数 − 空头家数）单因子；样本 2025-01-02 ~ 2026-11-20，456 个交易日。收益均相对当日 09:35 价格，未计成本。</p>
+      <table class="rule-table">
+        <thead><tr><th>9:35 净差</th><th>天数</th><th>收盘</th><th>收盘&gt;9:35</th><th>当日收红</th><th>未持 / 已持</th></tr></thead>
+        <tbody>
+          <tr><td>≥130</td><td>6</td><td>+0.40%</td><td>67%</td><td>100%</td><td class="adv">不追高 ／ 持到尾盘</td></tr>
+          <tr><td>100～130</td><td>11</td><td>+0.50%</td><td>73%</td><td>91%</td><td class="adv">可跟随 ／ 持有</td></tr>
+          <tr><td>60～100</td><td>40</td><td>+0.49%</td><td>80%</td><td>85%</td><td class="adv">可跟随 ／ 持到尾盘</td></tr>
+          <tr><td>40～60</td><td>38</td><td>+0.18%</td><td>58%</td><td>66%</td><td class="adv">回踩再买 ／ 冲高减半</td></tr>
+          <tr><td>20～40</td><td>107</td><td>+0.26%</td><td>64%</td><td>64%</td><td class="adv">回踩低吸 ／ 持有</td></tr>
+          <tr><td>0～20</td><td>117</td><td>−0.06%</td><td>50%</td><td>48%</td><td class="adv">观望 ／ 逢高减</td></tr>
+          <tr><td>−20～0</td><td>67</td><td>+0.31%</td><td>63%</td><td>51%</td><td class="adv">只做日内 ／ 反抽减</td></tr>
+          <tr><td>−30～−20</td><td>18</td><td>−0.08%</td><td>50%</td><td>33%</td><td class="adv">不做 ／ 反抽减仓</td></tr>
+          <tr><td>−40～−30</td><td>10</td><td>−0.90%</td><td>20%</td><td>10%</td><td class="adv">空仓 ／ 清仓回避</td></tr>
+          <tr><td>−120～−40</td><td>28</td><td>−0.08%</td><td>46%</td><td>32%</td><td class="adv">不做 ／ 上午反抽走</td></tr>
+          <tr><td>＜−120</td><td>12</td><td>−0.08%</td><td>50%</td><td>8%</td><td class="adv">轻仓博反弹 ／ 上午了结</td></tr>
+        </tbody>
+      </table>
+      <div class="rule-sec">怎么用</div>
+      <p class="rule-note">“未持”= 准备新开仓；“已持”= 手上已有筹码。已持的原则：强势档拿到尾盘，弱势档只等反抽减仓，不在弱势里补跌。</p>
+      <ul class="rule-list">
+        <li><b>60 以上</b>：越到尾盘越强，收盘高于 9:35 的概率 80% 左右，适合持有；但 ≥130 的极强日，9:35 之后空间反而变小，不要追高。</li>
+        <li><b>20～40</b>：最均衡的一档，64% 收盘高于 9:35、64% 当日收红，回撤中位仅 −0.32%，适合回踩低吸。</li>
+        <li><b>0～20</b>：无事区，全天中位约 0、胜率 50%，不参与方向，最多做 ±0.5% 的小区间。</li>
+        <li><b>−20～0</b>：低开后能修复到 9:35 上方（63%），但当日收红只有 51%，只做日内、不留隔夜。</li>
+        <li><b>≤−30</b>：空头环境；其中 −40～−30 最差（仅 20% 收复 9:35、当日 10% 收红），应回避。</li>
+        <li><b>≤−120</b>：10:00～11:30 有约 +0.8% 的恐慌反弹，但收盘回吐，必须上午了结，不能拿到尾盘。</li>
+      </ul>
+      <p class="rule-note" style="margin-top:10px">限制：只用净差单因子，未叠加开盘缺口、指数涨幅与量能；样本为 2025-01 至 2026-11 单一行情，10~70 天的小档误差较大；历史规律不代表未来。</p>
+    </div>
   </section>
   <p class="foot">数据每 5 分钟更新；盘中为采集时点快照，仅供研究。</p>
 </div>
@@ -455,6 +515,21 @@
       .sort((a, b) => (a.time < b.time ? -1 : 1));
   }
 
+  /* 9:35 净差 → 操作建议（口径见“历史规律说明”） */
+  function adviceForNet(n) {
+    if (n >= 130) return { tone: 'up', text: '未持：不追高 ｜ 已持：持到尾盘' };
+    if (n >= 100) return { tone: 'up', text: '未持：可跟随 ｜ 已持：持有' };
+    if (n >= 60) return { tone: 'up', text: '未持：可跟随 ｜ 已持：持到尾盘' };
+    if (n >= 40) return { tone: 'up', text: '未持：回踩再买 ｜ 已持：冲高减半' };
+    if (n >= 20) return { tone: 'up', text: '未持：回踩低吸 ｜ 已持：持有' };
+    if (n >= 0) return { tone: 'mid', text: '未持：观望 ｜ 已持：逢高减' };
+    if (n >= -20) return { tone: 'mid', text: '未持：只做日内 ｜ 已持：反抽减' };
+    if (n >= -30) return { tone: 'down', text: '未持：不做 ｜ 已持：反抽减仓' };
+    if (n >= -40) return { tone: 'down', text: '未持：空仓 ｜ 已持：清仓回避' };
+    if (n >= -120) return { tone: 'down', text: '未持：不做 ｜ 已持：上午反抽走' };
+    return { tone: 'down', text: '未持：轻仓博反弹 ｜ 已持：上午了结' };
+  }
+
   function renderNetList(points) {
     const lastDay = points.length ? points[points.length - 1].time.slice(0, 10) : '';
     const rows = points.filter((p) => p.time.slice(0, 10) === lastDay);
@@ -466,9 +541,14 @@
       const change = Number.isFinite(p.index_change) ? p.index_change : null;
       const idx = change === null ? '<i class="idx">全A --</i>'
         : `<i class="idx ${change > 0 ? 'idx-up' : change < 0 ? 'idx-down' : ''}">全A ${change > 0 ? '+' : ''}${change.toFixed(2)}%</i>`;
+      const advice = p.time.slice(11, 16) === '09:35'
+        ? (() => { const a = adviceForNet(p.net);
+            return `<div class="advice-row"><span class="advice-tag ${a.tone}">9:35 建议</span><span>${a.text}</span></div>`; })()
+        : '';
       return `<div class="net-row"><span class="t">${p.time.slice(11, 16)}</span>`
         + `<b class="${tone}">${signed(p.net)}</b>` + idx
-        + `<em>多 ${Number.isFinite(p.bull) ? p.bull : '—'} · 空 ${Number.isFinite(p.bear) ? p.bear : '—'}</em></div>`;
+        + `<em>多 ${Number.isFinite(p.bull) ? p.bull : '—'} · 空 ${Number.isFinite(p.bear) ? p.bear : '—'}</em></div>`
+        + advice;
     }).join('');
   }
 
@@ -652,6 +732,12 @@
   document.querySelectorAll('.page-tab').forEach((button) => {
     button.addEventListener('click', () => switchPage(button.dataset.page));
   });
+  const rulePage = document.getElementById('rule-page');
+  document.getElementById('rule-open').addEventListener('click', () => {
+    rulePage.hidden = false;
+    rulePage.querySelector('.rule-body').scrollTop = 0;
+  });
+  document.getElementById('rule-close').addEventListener('click', () => { rulePage.hidden = true; });
   window.addEventListener('resize', () => { chart.resize(); recentChart.resize(); nextdayChart.resize(); netChart.resize(); });
   window.setInterval(() => { load(); loadNextday(); }, IS_LOCAL ? 60000 : 300000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadNextday(); } });
