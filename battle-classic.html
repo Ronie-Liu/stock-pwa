@@ -53,7 +53,8 @@
     .net-row .t { flex: 0 0 42px; color: #8b9caf; }
     .net-row b { flex: 0 0 52px; text-align: right; font-weight: 600; }
     .net-row i.idx { flex: 0 0 74px; text-align: right; font-style: normal; font-size: 10px; color: #8b9caf; }
-    .net-row em { flex: 1 1 auto; color: #5f7186; font-style: normal; font-size: 10px; text-align: right; }
+    .net-row .prob { flex: 1 1 auto; text-align: right; font-size: 10px; color: #e3a25c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .net-row .adv { flex: 0 0 auto; font-size: 10px; color: #a9bccf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 48%; }
     .idx-up { color: #ef6b78; }
     .idx-down { color: #3fc39b; }
     .net-up { color: #ef6b78; }
@@ -61,11 +62,6 @@
     .net-flat { color: #8d99a8; }
     .net-head-right { display: flex; align-items: center; gap: 8px; }
     .rule-link { background: none; border: 0; padding: 0; color: #6ba6f2; font: 10px/1.4 inherit; cursor: pointer; }
-    .advice-row { display: flex; align-items: center; gap: 6px; padding: 4px 2px 5px; border-bottom: 1px solid #131d28; font-size: 10px; color: #a9bccf; }
-    .advice-tag { flex: 0 0 auto; padding: 0 6px; border: 1px solid currentColor; border-radius: 8px; font-size: 9px; line-height: 15px; }
-    .advice-tag.up { color: #ef6b78; }
-    .advice-tag.mid { color: #e3a25c; }
-    .advice-tag.down { color: #3fc39b; }
     .rule-page { position: fixed; inset: 0; z-index: 99; display: flex; flex-direction: column; background: #0a0f16; }
     .rule-page[hidden] { display: none; }
     .rule-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #17212d; font-size: 13px; color: #dfe8f2; }
@@ -173,6 +169,28 @@
           <tr><td>＜−120</td><td>12</td><td>−0.08%</td><td>50%</td><td>8%</td><td class="adv">轻仓博反弹 ／ 上午了结</td></tr>
         </tbody>
       </table>
+      <div class="rule-sec">净差达到各档 · 继续向上概率</div>
+      <p class="rule-note">口径：当日某时点净差首次达到该档后，剩余时点净差最高值的分布。“继续向上”= 最高值再高出 10 点以上。样本 2025-01-02 ~ 2026-12-09，469 个交易日。</p>
+      <table class="rule-table">
+        <thead><tr><th>净差达到</th><th>天数</th><th>继续向上</th><th>中位最高</th></tr></thead>
+        <tbody>
+          <tr><td>50</td><td>205</td><td>81%</td><td>87</td></tr>
+          <tr><td>60</td><td>166</td><td>79%</td><td>97</td></tr>
+          <tr><td>70</td><td>131</td><td>87%</td><td>114</td></tr>
+          <tr><td>80</td><td>114</td><td>86%</td><td>126</td></tr>
+          <tr><td>90</td><td>98</td><td>84%</td><td>143</td></tr>
+          <tr><td>100</td><td>82</td><td>89%</td><td>154</td></tr>
+          <tr><td>110</td><td>73</td><td>86%</td><td>170</td></tr>
+          <tr><td>120</td><td>63</td><td>87%</td><td>184</td></tr>
+          <tr><td>130</td><td>55</td><td>95%</td><td>191</td></tr>
+          <tr><td>140</td><td>52</td><td>85%</td><td>203</td></tr>
+          <tr><td>150</td><td>44</td><td>89%</td><td>221</td></tr>
+          <tr><td>160</td><td>39</td><td>95%</td><td>225</td></tr>
+          <tr><td>180</td><td>35</td><td>80%</td><td>230</td></tr>
+          <tr><td>200</td><td>26</td><td>96%</td><td>275</td></tr>
+          <tr><td>250</td><td>14</td><td>100%</td><td>596</td></tr>
+        </tbody>
+      </table>
       <div class="rule-sec">怎么用</div>
       <p class="rule-note">“未持”= 准备新开仓；“已持”= 手上已有筹码。已持的原则：强势档拿到尾盘，弱势档只等反抽减仓，不在弱势里补跌。</p>
       <ul class="rule-list">
@@ -182,6 +200,8 @@
         <li><b>−20～0</b>：低开后能修复到 9:35 上方（63%），但当日收红只有 51%，只做日内、不留隔夜。</li>
         <li><b>≤−30</b>：空头环境；其中 −40～−30 最差（仅 20% 收复 9:35、当日 10% 收红），应回避。</li>
         <li><b>≤−120</b>：10:00～11:30 有约 +0.8% 的恐慌反弹，但收盘回吐，必须上午了结，不能拿到尾盘。</li>
+        <li><b>50 之后</b>：历史 81% 会继续高出 10 点，中位最高 87；突破 50 后当日能到 130 的只有 27%，到 200 的 13%。</li>
+        <li><b>130 之后</b>：中位最高 191，47% 能继续冲到 200 以上；250 以上属极端区，占 7%，不追。</li>
       </ul>
       <p class="rule-note" style="margin-top:10px">限制：只用净差单因子，未叠加开盘缺口、指数涨幅与量能；样本为 2025-01 至 2026-11 单一行情，10~70 天的小档误差较大；历史规律不代表未来。</p>
     </div>
@@ -515,6 +535,24 @@
       .sort((a, b) => (a.time < b.time ? -1 : 1));
   }
 
+  /* 净差达到各档后，当日继续向上（≥+10）的历史概率与中位最高值
+     样本 2025-01-02 ~ 2026-12-09，469 个交易日，仅统计当日首次达到该档之后 */
+  const NET_UPSIDE = {
+    50: { up: 81.0, med: 87 }, 60: { up: 78.9, med: 97 }, 70: { up: 87.0, med: 114 },
+    80: { up: 86.0, med: 126 }, 90: { up: 83.7, med: 143 }, 100: { up: 89.0, med: 154 },
+    110: { up: 86.3, med: 170 }, 120: { up: 87.3, med: 184 }, 130: { up: 94.5, med: 191 },
+    140: { up: 84.6, med: 203 }, 150: { up: 88.6, med: 221 }, 160: { up: 94.9, med: 225 },
+    180: { up: 80.0, med: 230 }, 200: { up: 96.2, med: 275 }, 250: { up: 100.0, med: 596 }
+  };
+  const NET_KEYS = [250, 200, 180, 160, 150, 140, 130, 120, 110, 100, 90, 80, 70, 60, 50];
+
+  function upsideText(n) {
+    const key = NET_KEYS.find((k) => n >= k);
+    if (!key) return '';
+    const d = NET_UPSIDE[key];
+    return `<span class="prob">↑${d.up}% · 中位${d.med}</span>`;
+  }
+
   /* 9:35 净差 → 操作建议（口径见“历史规律说明”） */
   function adviceForNet(n) {
     if (n >= 130) return { tone: 'up', text: '未持：不追高 ｜ 已持：持到尾盘' };
@@ -542,13 +580,10 @@
       const idx = change === null ? '<i class="idx">全A --</i>'
         : `<i class="idx ${change > 0 ? 'idx-up' : change < 0 ? 'idx-down' : ''}">全A ${change > 0 ? '+' : ''}${change.toFixed(2)}%</i>`;
       const advice = p.time.slice(11, 16) === '09:35'
-        ? (() => { const a = adviceForNet(p.net);
-            return `<div class="advice-row"><span class="advice-tag ${a.tone}">9:35 建议</span><span>${a.text}</span></div>`; })()
-        : '';
+        ? `<span class="adv">${adviceForNet(p.net).text}</span>` : '';
       return `<div class="net-row"><span class="t">${p.time.slice(11, 16)}</span>`
         + `<b class="${tone}">${signed(p.net)}</b>` + idx
-        + `<em>多 ${Number.isFinite(p.bull) ? p.bull : '—'} · 空 ${Number.isFinite(p.bear) ? p.bear : '—'}</em></div>`
-        + advice;
+        + upsideText(p.net) + advice + '</div>';
     }).join('');
   }
 
@@ -601,7 +636,6 @@
           const line = (name, value) => `<div class="tip-row"><span>${name}</span><b>${value}</b></div>`;
           return `<div class="tip"><div class="tip-title">${point.time.slice(5, 16)}</div>`
             + `<div class="tip-row"><span>净差</span><b class="${tone}">${signed(point.net)}</b></div>`
-            + line('多头', `${point.bull} 只`) + line('空头', `${point.bear} 只`)
             + line('样本', `${point.total || '—'} 只`) + '</div>';
         }
       },
