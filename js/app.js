@@ -37,6 +37,9 @@ async function initApp() {
   // 启动定时检查（每分钟检查一次）
   startScheduledCheck();
 
+  // 停留在页面上时自动刷新行情 / 唤醒内嵌页
+  startQuoteAutoRefresh();
+
   // 后台预热个股标签表（空闲时下载，避免首次展开卡片才等待）
   if (typeof preloadStockTags === 'function') preloadStockTags();
 
@@ -55,6 +58,39 @@ async function initApp() {
 // ===== 定时检查 =====
 let lastCheckedMinute = null;
 let lastTBCollectedDate = null;
+
+function inTradingWindow() {
+  const now = new Date();
+  if (now.getDay() === 0 || now.getDay() === 6) return false;
+  const minute = now.getHours() * 60 + now.getMinutes();
+  return (minute >= 570 && minute <= 692) || (minute >= 780 && minute <= 905);
+}
+
+// 通知所有内嵌页立即拉取一次（切回前台/切换标签时）
+function syncIframes() {
+  document.querySelectorAll('.page iframe').forEach((frame) => {
+    try { frame.contentWindow.postMessage({ type: 'pageSync' }, '*'); } catch (e) {}
+  });
+}
+
+function startQuoteAutoRefresh() {
+  // 自选股卡片的实时价：交易时段每分钟刷新一次（停留在页面上也会更新）
+  setInterval(() => {
+    if (document.hidden || currentTab !== 'holdings') return;
+    if (!inTradingWindow() || holdingsStocks.length === 0) return;
+    refreshHoldingsQuotes().catch(() => {});
+  }, 60000);
+
+  // 回到前台：立即刷新当前页 + 唤醒内嵌页
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (currentTab === 'holdings' && holdingsStocks.length) {
+      refreshHoldingsQuotes().catch(() => {});
+    }
+    syncIframes();
+  });
+}
+
 
 function startScheduledCheck() {
   setInterval(async () => {
@@ -205,6 +241,13 @@ async function switchTab(tabId) {
     const frame = document.querySelector('#page-surge iframe');
     if (frame && frame.dataset.seen === '1') frame.src = frame.getAttribute('src');
     if (frame) frame.dataset.seen = '1';
+  } else {
+    // 其它内嵌页：切回来时让它立即拉一次最新数据，避免显示停留期间的旧值
+    const frame = document.querySelector('#page-' + tabId + ' iframe');
+    if (frame) {
+      frame.dataset.seen = '1';
+      try { frame.contentWindow.postMessage({ type: 'pageSync' }, '*'); } catch (e) {}
+    }
   }
 
   // 渲染页面内容
@@ -1215,7 +1258,7 @@ function registerSW() {
   navigator.serviceWorker.getRegistrations().then((regs) => {
     return Promise.all(regs.map(r => r.unregister()));
   }).then(() => {
-    return navigator.serviceWorker.register('/sw.js?v=20261209a');
+    return navigator.serviceWorker.register('/sw.js?v=20261210b');
   }).then((reg) => {
     console.log('SW 注册成功:', reg.scope);
 

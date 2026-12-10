@@ -91,7 +91,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   async function fetchJson(url) {
-    const response = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
+    const response = await fetch(url + '?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     return response.json();
   }
@@ -232,12 +232,14 @@
     if (event.data && event.data.type === 'stockPopClose') {
       el('popFrame').src = 'about:blank';
       el('pop').classList.remove('open');
+    } else if (event.data && event.data.type === 'pageSync') {
+      loadLive();
     }
   });
 
   loadStatic();
   loadLive();
-  setInterval(loadLive, 300000);
+  setInterval(loadLive, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadLive(); });
 })();
 </script>

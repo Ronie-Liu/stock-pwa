@@ -242,11 +242,11 @@
     try {
       let pack = null;
       try {
-        const response = await fetch(OSS + '?t=' + Date.now(), { cache: 'no-store' });
+        const response = await fetch(OSS + '?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(12000) });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         pack = await response.json();
       } catch (error) {
-        const response = await fetch('/api/v1/ai_chain', { cache: 'no-store' });
+        const response = await fetch('/api/v1/ai_chain', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
         pack = await response.json();
       }
       if (pack && pack.daily) {
@@ -315,6 +315,8 @@
     if (event.data && event.data.type === 'stockPopClose') {
       document.getElementById('popFrame').src = 'about:blank';
       document.getElementById('pop').classList.remove('open');
+    } else if (event.data && event.data.type === 'pageSync') {
+      load();
     }
   });
 
@@ -322,7 +324,7 @@
     const local = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
     const script = document.createElement('script');
     script.src = local ? '/echarts.min.js' : 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/echarts.min.js';
-    script.onload = () => { load(); setInterval(load, 300000); };
+    script.onload = () => { load(); setInterval(load, 60000); };
     script.onerror = () => { document.getElementById('meta').textContent = '图表组件加载失败'; };
     document.head.appendChild(script);
   })();

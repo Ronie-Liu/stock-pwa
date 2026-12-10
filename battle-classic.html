@@ -739,8 +739,11 @@
   });
   document.getElementById('rule-close').addEventListener('click', () => { rulePage.hidden = true; });
   window.addEventListener('resize', () => { chart.resize(); recentChart.resize(); nextdayChart.resize(); netChart.resize(); });
-  window.setInterval(() => { load(); loadNextday(); }, IS_LOCAL ? 60000 : 300000);
+  window.setInterval(() => { load(); loadNextday(); }, IS_LOCAL ? 30000 : 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadNextday(); } });
+  window.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'pageSync') { load(); loadNextday(); }
+  });
   load();
   loadNextday();
   }

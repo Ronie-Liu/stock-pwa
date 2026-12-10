@@ -420,8 +420,11 @@
     paintKinds();
     paintChips();
     load();
-    setInterval(load, 120000);
+    setInterval(load, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+    window.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'pageSync') load();
+    });
   })();
 </script>
 </body>

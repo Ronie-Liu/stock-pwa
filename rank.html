@@ -170,6 +170,10 @@
     state.timer = setInterval(() => { if (!state.day) load(); }, 60000);
   }
 
+  window.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'pageSync') load();
+  });
+
   document.querySelectorAll('#levels button').forEach((button) => {
     button.addEventListener('click', () => {
       document.querySelectorAll('#levels button').forEach((item) => item.classList.toggle('on', item === button));

@@ -293,6 +293,8 @@
       if (event.data && event.data.type === 'stockPopClose') {
         el('popFrame').src = 'about:blank';
         el('pop').classList.remove('open');
+      } else if (event.data && event.data.type === 'pageSync') {
+        load();
       }
     });
 
