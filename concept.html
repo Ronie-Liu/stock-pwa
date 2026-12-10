@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0f16">
+<title>概念题材库</title>
+<style>
+  :root { --bg:#0a0f16; --card:#0c141d; --line:#1b2836; --ink:#dfe8f2; --sub:#7f91a6;
+    --up:#ef6b78; --down:#3fc39b; --core:#e3a25c; --rel:#6ba6f2; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.5 "PingFang SC","Microsoft YaHei",sans-serif;
+    padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
+  header { position:sticky; top:0; z-index:5; padding:9px 12px 8px; background:rgba(10,15,22,.97); border-bottom:1px solid var(--line); }
+  .row { display:flex; align-items:center; gap:8px; }
+  h1 { margin:0; font-size:15px; letter-spacing:.4px; }
+  .meta { margin-left:auto; color:var(--sub); font-size:10px; }
+  .searchbox { margin-top:8px; }
+  .searchbox input { width:100%; padding:8px 11px; border:1px solid #22303f; border-radius:9px;
+    background:#0f1823; color:var(--ink); font:13px/1.4 inherit; outline:none; }
+  .searchbox input::placeholder { color:#55677c; }
+  .list { padding:6px 12px 0; }
+  .crow { display:flex; align-items:center; gap:8px; width:100%; padding:9px 11px; margin-top:7px;
+    border:1px solid var(--line); border-radius:10px; background:var(--card); color:inherit; font:13px inherit; text-align:left; }
+  .crow:active { background:#101b26; }
+  .cname { flex:1 1 auto; font-weight:500; }
+  .cfam { flex:0 0 auto; padding:1px 7px; border-radius:9px; background:#132130; color:#7d97b3; font-size:10px; }
+  .cn { flex:0 0 auto; color:var(--sub); font-size:10px; }
+  .empty { padding:26px 12px; color:var(--sub); font-size:11px; text-align:center; }
+  .dhead { display:flex; align-items:center; gap:8px; padding:10px 12px 2px; }
+  .dhead button { padding:4px 9px; border:1px solid #22303f; border-radius:7px; background:#111b26; color:#9fb4c9; font:11px inherit; }
+  .dhead b { font-size:14px; }
+  .dhead .fam { padding:1px 7px; border-radius:9px; background:#132130; color:#7d97b3; font-size:10px; }
+  .note { padding:2px 12px 6px; color:var(--sub); font-size:10px; }
+  .tablewrap { padding:0 8px; }
+  table { width:100%; border-collapse:collapse; font-size:11px; table-layout:fixed; }
+  th, td { padding:6px 5px; border-bottom:1px solid #131e29; text-align:left; vertical-align:top; }
+  th { color:var(--sub); font-size:10px; font-weight:400; }
+  tr:last-child td { border-bottom:0; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .name { color:#cfe2f8; cursor:pointer; }
+  .name:active { opacity:.6; }
+  .code { display:block; color:#55677c; font-size:9px; }
+  .tier { display:inline-block; padding:0 5px; border-radius:7px; font-size:9px; line-height:1.5; margin-right:3px; }
+  .tier.core { background:rgba(227,162,92,.16); color:var(--core); }
+  .tier.rel { background:rgba(107,166,242,.14); color:var(--rel); }
+  .biz { color:#8b9eb2; font-size:10px; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  #pop { position:fixed; inset:0; z-index:50; background:#0a0f16; display:none; }
+  #pop.open { display:block; }
+  #pop iframe { width:100%; height:100%; border:0; display:block; background:#0a0f16; }
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><h1>概念题材库</h1><span class="meta" id="meta">加载中…</span></div>
+  <div class="searchbox"><input id="q" type="search" placeholder="模糊搜索概念/题材，如 光模块、机器人" autocomplete="off"></div>
+</header>
+
+<main>
+  <div class="list" id="list"></div>
+  <section id="detail" hidden>
+    <div class="dhead">
+      <button type="button" id="back">‹ 返回</button>
+      <b id="dname"></b>
+      <span class="fam" id="dfamily"></span>
+    </div>
+    <div class="note" id="dnote"></div>
+    <div class="tablewrap">
+      <table>
+        <colgroup><col style="width:23%"><col style="width:35%"><col style="width:12%"><col style="width:14%"><col style="width:16%"></colgroup>
+        <thead><tr><th>名称</th><th>定位</th><th class="num">价格</th><th class="num">涨跌幅</th><th class="num">额增量</th></tr></thead>
+        <tbody id="drows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div id="pop"><iframe id="popFrame" title="个股行情"></iframe></div>
+
+<script>
+(function () {
+  const BASE = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/';
+  const state = { concepts: [], live: null, current: null, scroll: 0, loading: false };
+  const el = (id) => document.getElementById(id);
+  const tone = (v) => (typeof v === 'number' && v > 0 ? 'up' : typeof v === 'number' && v < 0 ? 'down' : '');
+  const sign = (v, digits) => (typeof v === 'number' && isFinite(v)
+    ? (v > 0 ? '+' : '') + v.toFixed(digits === undefined ? 2 : digits) : '—');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  async function fetchJson(url) {
+    const response = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.json();
+  }
+
+  function localFallback() {
+    return fetchJson('/api/v1/concepts');
+  }
+
+  function setMeta() {
+    const live = state.live;
+    if (!live || !live.day) return;
+    el('meta').textContent = `${live.day.slice(5)} ${live.time || ''} · 对比 ${(live.prev_day || '').slice(5)} 同期`;
+  }
+
+  function renderList() {
+    const keyword = (el('q').value || '').trim();
+    let items = state.concepts;
+    if (keyword) {
+      items = items.filter((item) => item.name.indexOf(keyword) >= 0 || item.family.indexOf(keyword) >= 0);
+    }
+    if (!items.length) {
+      el('list').innerHTML = '<div class="empty">没有匹配的概念</div>';
+      return;
+    }
+    el('list').innerHTML = items.map((item) => `
+      <button type="button" class="crow" data-name="${esc(item.name)}">
+        <span class="cname">${esc(item.name)}</span>
+        <span class="cfam">${esc(item.family)}</span>
+        <span class="cn">${(item.stocks || []).length}只</span>
+      </button>`).join('');
+  }
+
+  function stockRow(stock) {
+    const live = (state.live && state.live.rows && state.live.rows[stock.code]) || null;
+    const px = live ? live[0] : null;
+    const pct = live ? live[1] : null;
+    const delta = live ? live[2] : null;
+    const tier = stock.tier === '核心' ? 'core' : 'rel';
+    return `<tr>
+      <td><span class="name" data-code="${stock.code}" data-name="${esc(stock.name)}">${esc(stock.name)}</span><span class="code">${stock.code}</span></td>
+      <td><span class="tier ${tier}">${esc(stock.tier || '—')}</span><span class="biz">${esc(stock.biz || '')}</span></td>
+      <td class="num">${typeof px === 'number' ? px.toFixed(2) : '—'}</td>
+      <td class="num ${tone(pct)}">${sign(pct)}%</td>
+      <td class="num ${tone(delta)}">${delta == null ? '—' : sign(delta) + '亿'}</td>
+    </tr>`;
+  }
+
+  function renderDetail() {
+    const concept = state.current;
+    if (!concept) return;
+    const stocks = (concept.stocks || []).slice().sort((a, b) => {
+      const ra = (state.live && state.live.rows && state.live.rows[a.code]) || null;
+      const rb = (state.live && state.live.rows && state.live.rows[b.code]) || null;
+      const pa = ra && typeof ra[1] === 'number' ? ra[1] : -999;
+      const pb = rb && typeof rb[1] === 'number' ? rb[1] : -999;
+      return pb - pa;
+    });
+    el('dname').textContent = concept.name;
+    el('dfamily').textContent = concept.family;
+    el('dnote').textContent = `共 ${stocks.length} 只 · 按当日涨幅排序 · 额增量为对比上一交易日同期的成交额变化（估算）`;
+    el('drows').innerHTML = stocks.map(stockRow).join('');
+  }
+
+  function openConcept(name) {
+    const concept = state.concepts.find((item) => item.name === name);
+    if (!concept) return;
+    state.current = concept;
+    state.scroll = window.scrollY || 0;
+    renderDetail();
+    el('list').hidden = true;
+    el('detail').hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  function backToList() {
+    state.current = null;
+    el('detail').hidden = true;
+    el('list').hidden = false;
+    window.scrollTo(0, state.scroll || 0);
+  }
+
+  async function loadStatic() {
+    try {
+      let pack = null;
+      try {
+        pack = await fetchJson(BASE + 'concepts.json');
+      } catch (error) {
+        pack = await localFallback();
+      }
+      state.concepts = (pack.concepts || []).slice().sort((a, b) =>
+        (b.stocks || []).length - (a.stocks || []).length);
+      renderList();
+    } catch (error) {
+      el('list').innerHTML = '<div class="empty">概念数据加载失败：' + esc(error.message) + '</div>';
+    }
+  }
+
+  async function loadLive() {
+    if (state.loading) return;
+    state.loading = true;
+    try {
+      let pack = null;
+      try {
+        pack = await fetchJson(BASE + 'concept_live.json');
+      } catch (error) {
+        const fallback = await localFallback();
+        pack = fallback.live;
+      }
+      if (pack && pack.rows) {
+        state.live = pack;
+        setMeta();
+        if (state.current) renderDetail();
+      }
+    } catch (error) {
+      // 保留旧数据，不打断浏览
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  el('q').addEventListener('input', renderList);
+  el('list').addEventListener('click', (event) => {
+    const row = event.target.closest('.crow');
+    if (row) openConcept(row.dataset.name);
+  });
+  el('back').addEventListener('click', backToList);
+
+  // 个股名称 → 统一行情弹窗
+  document.addEventListener('click', (event) => {
+    const node = event.target.closest('.name[data-code]');
+    if (!node) return;
+    const frame = el('popFrame');
+    frame.src = '/popup.html?code=' + encodeURIComponent(node.dataset.code)
+      + '&name=' + encodeURIComponent(node.dataset.name || '') + '&v=20261209c';
+    el('pop').classList.add('open');
+  });
+  window.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'stockPopClose') {
+      el('popFrame').src = 'about:blank';
+      el('pop').classList.remove('open');
+    }
+  });
+
+  loadStatic();
+  loadLive();
+  setInterval(loadLive, 300000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadLive(); });
+})();
+</script>
+</body>
+</html>
