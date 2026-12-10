@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>当日履历</title>
+<style>
+  :root{--line:#e3e8ef;--muted:#8a96a4;--text:#1d2733;--up:#d03030;--down:#1a7f37;--idx:#2f6fd0}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--text);background:#f4f6f9}
+  header{position:sticky;top:0;z-index:9;background:#fff;border-bottom:1px solid var(--line);
+    padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+  .hrow{display:flex;align-items:baseline;justify-content:space-between}
+  .hrow b{font-size:15px}
+  .hrow span{font-size:10px;color:var(--muted)}
+  .nav{display:flex;align-items:center;gap:10px;margin-top:6px}
+  .nav button{flex:0 0 44px;height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;
+    color:var(--text);font-size:18px;line-height:1;cursor:pointer}
+  .nav button:disabled{opacity:.35}
+  #date{flex:1;text-align:center;font-size:15px;font-weight:600;letter-spacing:.3px}
+  main{padding:10px 12px calc(20px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+  .sum{display:flex;gap:8px;margin-bottom:10px}
+  .card{flex:1;min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+  .card .k{font-size:11px;color:var(--muted);margin-bottom:2px}
+  .card .v{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card .v b{font-weight:600}
+  .chart{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 4px 2px;height:250px}
+  .chart canvas{width:100%;height:100%;display:block;touch-action:pan-y}
+  .half{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+  .hc{background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 0;text-align:center;font-size:11px;line-height:1.6}
+  .hc .t{color:var(--muted);font-size:10px}
+  .tip{font-size:10.5px;color:var(--muted);text-align:center;margin:10px 0 0}
+  .up{color:var(--up)} .down{color:var(--down)}
+  @media (max-width:360px){
+    .card .v{font-size:10.5px}
+    .half{grid-template-columns:repeat(5,1fr);gap:4px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow"><b>当日履历</b><span id="upd"></span></div>
+  <div class="nav"><button id="prev" aria-label="上一日">‹</button><div id="date">—</div><button id="next" aria-label="下一日">›</button></div>
+</header>
+<main>
+  <div class="sum" id="sum"></div>
+  <div class="chart"><canvas id="cv"></canvas></div>
+  <div class="half" id="half"></div>
+  <p class="tip">左右滑动可切换交易日</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const sp = (v) => v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(2);
+const cls = (v) => v == null ? '' : (v > 0 ? 'up' : v < 0 ? 'down' : '');
+let DATES = [], cur = 0, DATA = null, hover = -1;
+
+async function boot() {
+  try {
+    const r = await fetch('data/timeline/index.json', { cache: 'no-store' });
+    const j = await r.json();
+    DATES = j.dates || [];
+    $('upd').textContent = j.updated ? '更新 ' + j.updated : '';
+  } catch (e) {
+    $('sum').textContent = '数据加载失败：' + e.message;
+    return;
+  }
+  if (!DATES.length) { $('sum').textContent = '暂无履历数据'; return; }
+  cur = DATES.length - 1;
+  loadDate();
+}
+
+async function loadDate() {
+  const d = DATES[cur];
+  $('date').textContent = d;
+  $('prev').disabled = cur <= 0;
+  $('next').disabled = cur >= DATES.length - 1;
+  hover = -1;
+  try {
+    const r = await fetch('data/timeline/' + d + '.json', { cache: 'no-store' });
+    DATA = await r.json();
+    render();
+  } catch (e) {
+    $('sum').textContent = '加载失败：' + e.message;
+  }
+}
+
+function render() {
+  const t = DATA, N = t.net, I = t.index;
+  $('sum').innerHTML =
+    `<div class="card"><div class="k">同花顺全A</div>`
+    + `<div class="v">开 <b class="${cls(I.open)}">${sp(I.open)}</b> 高 <b class="${cls(I.high)}">${sp(I.high)}</b> ${I.high_t}</div>`
+    + `<div class="v">低 <b class="${cls(I.low)}">${sp(I.low)}</b> ${I.low_t} 收 <b class="${cls(I.close)}">${sp(I.close)}</b></div></div>`
+    + `<div class="card"><div class="k">多空净差</div>`
+    + `<div class="v">9:35 <b>${N.open}</b> 高 <b>${N.max}</b> ${N.max_t}</div>`
+    + `<div class="v">低 <b>${N.min}</b> ${N.min_t} 收 <b>${N.close}</b></div></div>`;
+  $('half').innerHTML = t.half.map((p) =>
+    `<div class="hc"><div class="t">${p.t}</div><div>${p.net}</div><div class="${cls(p.chg)}">${sp(p.chg)}</div></div>`).join('');
+  requestAnimationFrame(draw);
+}
+
+function draw() {
+  const cv = $('cv'), wrap = cv.parentElement;
+  if (!DATA || !wrap.clientWidth) return;
+  const dpr = window.devicePixelRatio || 1;
+  const W = wrap.clientWidth, H = wrap.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const P = DATA.points, n = P.length;
+  const L = 34, R = 40, T = 16, B = 18;
+  const pw = W - L - R, ph = H - T - B;
+  const nets = P.map((p) => p.net), cvals = P.map((p) => p.chg).filter((v) => v != null);
+  let nmin = Math.min(0, ...nets), nmax = Math.max(0, ...nets);
+  let cmin = cvals.length ? Math.min(0, ...cvals) : 0;
+  let cmax = cvals.length ? Math.max(0, ...cvals) : 1;
+  if (nmax === nmin) nmax = nmin + 1;
+  if (cmax === cmin) cmax = cmin + 1;
+  const x = (i) => L + pw * (n === 1 ? 0 : i / (n - 1));
+  const yN = (v) => T + ph * (1 - (v - nmin) / (nmax - nmin));
+  const yC = (v) => T + ph * (1 - (v - cmin) / (cmax - cmin));
+
+  g.strokeStyle = '#edf1f6'; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const y = T + ph * k / 4;
+    g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke();
+  }
+  g.strokeStyle = '#f4f7fa';
+  [0, 5, 11, 17, 23, 24, 29, 35, 41, 47].forEach((s) => {
+    const i = P.findIndex((p) => p.slot === s);
+    if (i >= 0) { g.beginPath(); g.moveTo(x(i), T); g.lineTo(x(i), T + ph); g.stroke(); }
+  });
+  if (0 >= nmin && 0 <= nmax) {
+    g.strokeStyle = '#d7dfe8';
+    const y = yN(0); g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke();
+  }
+
+  g.strokeStyle = '#d03030'; g.lineWidth = 1.5; g.beginPath();
+  P.forEach((p, i) => { i ? g.lineTo(x(i), yN(p.net)) : g.moveTo(x(i), yN(p.net)); });
+  g.stroke();
+  if (cvals.length) {
+    g.strokeStyle = '#2f6fd0'; g.lineWidth = 1.5; g.beginPath();
+    let st = false;
+    P.forEach((p, i) => {
+      if (p.chg == null) return;
+      st ? g.lineTo(x(i), yC(p.chg)) : g.moveTo(x(i), yC(p.chg));
+      st = true;
+    });
+    g.stroke();
+  }
+
+  g.font = '9px sans-serif'; g.fillStyle = '#93a0ae';
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let k = 0; k <= 4; k++) {
+    g.fillText(String(Math.round(nmax - (nmax - nmin) * k / 4)), L - 4, T + ph * k / 4);
+  }
+  g.textAlign = 'left';
+  for (let k = 0; k <= 4; k++) {
+    g.fillText((cmax - (cmax - cmin) * k / 4).toFixed(1), L + pw + 4, T + ph * k / 4);
+  }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  [0, 17, 29, 47].forEach((s) => {
+    const i = P.findIndex((p) => p.slot === s);
+    if (i >= 0) g.fillText(P[i].t, x(i), T + ph + 4);
+  });
+
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillStyle = '#d03030'; g.fillRect(L + 2, T + 5, 10, 2.5);
+  g.fillStyle = '#4a5563'; g.fillText('净差', L + 15, T + 7);
+  g.fillStyle = '#2f6fd0'; g.fillRect(L + 48, T + 5, 10, 2.5);
+  g.fillStyle = '#4a5563'; g.fillText('全A', L + 61, T + 7);
+
+  if (hover >= 0 && hover < n) {
+    const p = P[hover];
+    g.strokeStyle = '#9aa7b6'; g.setLineDash([3, 3]);
+    g.beginPath(); g.moveTo(x(hover), T); g.lineTo(x(hover), T + ph); g.stroke();
+    if (p.chg != null) { g.beginPath(); g.moveTo(L, yC(p.chg)); g.lineTo(L + pw, yC(p.chg)); g.stroke(); }
+    g.setLineDash([]);
+    g.fillStyle = '#d03030'; g.beginPath(); g.arc(x(hover), yN(p.net), 3, 0, 7); g.fill();
+    if (p.chg != null) { g.fillStyle = '#2f6fd0'; g.beginPath(); g.arc(x(hover), yC(p.chg), 3, 0, 7); g.fill(); }
+    const txt = p.t + ' 净差' + p.net + (p.chg == null ? '' : ' 全A' + sp(p.chg));
+    g.font = '10px sans-serif';
+    const tw = g.measureText(txt).width + 10;
+    const bx = Math.min(Math.max(x(hover) - tw / 2, L), L + pw - tw);
+    g.fillStyle = 'rgba(255,255,255,.94)'; g.strokeStyle = '#e1e8f0';
+    g.beginPath(); g.roundRect(bx, 0, tw, 15, 3); g.fill(); g.stroke();
+    g.fillStyle = '#3b4552'; g.textAlign = 'left'; g.fillText(txt, bx + 5, 7.5);
+  }
+}
+
+function pick(clientX) {
+  const cv = $('cv'), rect = cv.getBoundingClientRect();
+  const n = DATA.points.length, L = 34, R = 40;
+  const i = Math.round((clientX - rect.left - L) / ((rect.width - L - R) || 1) * (n - 1));
+  hover = Math.max(0, Math.min(n - 1, i));
+  draw();
+}
+
+$('prev').onclick = () => { if (cur > 0) { cur--; loadDate(); } };
+$('next').onclick = () => { if (cur < DATES.length - 1) { cur++; loadDate(); } };
+window.addEventListener('resize', draw);
+$('cv').addEventListener('touchstart', (e) => { if (e.touches[0]) pick(e.touches[0].clientX); }, { passive: true });
+$('cv').addEventListener('touchmove', (e) => { if (e.touches[0]) pick(e.touches[0].clientX); }, { passive: true });
+$('cv').addEventListener('mousemove', (e) => pick(e.clientX));
+
+let sx = 0, sy = 0, swiping = false;
+document.addEventListener('touchstart', (e) => {
+  if (!e.touches[0]) return;
+  sx = e.touches[0].clientX; sy = e.touches[0].clientY; swiping = false;
+}, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (!e.touches[0]) return;
+  const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+  if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) swiping = true;
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (!swiping || !e.changedTouches[0]) return;
+  const dx = e.changedTouches[0].clientX - sx;
+  if (dx > 50 && cur > 0) { cur--; loadDate(); }
+  else if (dx < -50 && cur < DATES.length - 1) { cur++; loadDate(); }
+});
+
+boot();
+</script>
+</body>
+</html>
