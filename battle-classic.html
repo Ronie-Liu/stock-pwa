@@ -171,6 +171,7 @@
       </table>
       <div class="rule-sec">净差达到各档 · 继续向上概率</div>
       <p class="rule-note">口径：当日某时点净差首次达到该档后，剩余时点净差最高值的分布。“继续向上”= 最高值再高出 10 点以上。样本 2025-01-02 ~ 2026-12-09，469 个交易日。</p>
+      <p class="rule-note" style="color:#8fa3b8">达到 130 的 55 天里：继续向上 95%，首次达到后中位还能再上 53 点、当日最高中位 191；但收盘中位回落到 171，仅 75% 收盘仍 ≥130，16% 会跌回 100 以下。越早达到空间越大：10:00 前达到的当日最高中位 231，14:00 后只剩 149。</p>
       <table class="rule-table">
         <thead><tr><th>净差达到</th><th>天数</th><th>继续向上</th><th>中位最高</th></tr></thead>
         <tbody>
@@ -550,7 +551,7 @@
     const key = NET_KEYS.find((k) => n >= k);
     if (!key) return '';
     const d = NET_UPSIDE[key];
-    return `<span class="prob">↑${d.up}% · 中位${d.med}</span>`;
+    return `<span class="prob">↑${d.up}% · 最高${d.med}</span>`;
   }
 
   /* 9:35 净差 → 操作建议（口径见“历史规律说明”） */
