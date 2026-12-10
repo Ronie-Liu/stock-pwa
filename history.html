@@ -29,8 +29,11 @@
   .chart{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 4px 2px;height:250px}
   .chart canvas{width:100%;height:100%;display:block;touch-action:pan-y}
   .half{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
-  .hc{background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 0;text-align:center;font-size:11px;line-height:1.6}
+  .hc{background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 1px;text-align:center;font-size:10px;line-height:1.45}
   .hc .t{color:var(--muted);font-size:10px}
+  .hc .nv{font-size:12px;font-weight:600}
+  .hc .bd{font-size:9px;color:#6b7684;white-space:nowrap}
+  .hc .bd .up,.hc .bd .down{font-weight:600}
   .tip{font-size:10.5px;color:var(--muted);text-align:center;margin:10px 0 0}
   .up{color:var(--up)} .down{color:var(--down)}
   @media (max-width:360px){
@@ -48,7 +51,7 @@
   <div class="sum" id="sum"></div>
   <div class="chart"><canvas id="cv"></canvas></div>
   <div class="half" id="half"></div>
-  <p class="tip">左右滑动可切换交易日</p>
+  <p class="tip">多=走高+抄底，空=走低+恐慌，净差=多-空<br>左右滑动可切换交易日</p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -96,7 +99,10 @@ function render() {
     + `<div class="v">9:35 <b>${N.open}</b> 高 <b>${N.max}</b> ${N.max_t}</div>`
     + `<div class="v">低 <b>${N.min}</b> ${N.min_t} 收 <b>${N.close}</b></div></div>`;
   $('half').innerHTML = t.half.map((p) =>
-    `<div class="hc"><div class="t">${p.t}</div><div>${p.net}</div><div class="${cls(p.chg)}">${sp(p.chg)}</div></div>`).join('');
+    `<div class="hc"><div class="t">${p.t}</div><div class="nv">${p.net}</div><div class="${cls(p.chg)}">${sp(p.chg)}</div>`
+    + `<div class="bd"><span class="up">多${p.bull}</span> <span class="down">空${p.bear}</span></div>`
+    + `<div class="bd"><span class="up">走高${p.chase}</span> 抄底${p.bottom}</div>`
+    + `<div class="bd"><span class="down">走低${p.ex}</span> 恐慌${p.panic}</div></div>`).join('');
   requestAnimationFrame(draw);
 }
 

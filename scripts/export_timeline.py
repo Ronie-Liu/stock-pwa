@@ -40,10 +40,10 @@ con = connect()
 con.execute("SET threads=4")
 rows = con.execute("""
 select m.date, m.slot,
-  sum(case when b.open/b.prev_close-1 >= .019998 and m.close*d.px_factor/b.prev_close-1 >= .049998 then 1 else 0 end)
-+ sum(case when b.open/b.prev_close-1 <= -.019998 and m.close*d.px_factor/b.prev_close-1 >= .029998 then 1 else 0 end)
-- sum(case when b.open/b.prev_close-1 >= .019998 and m.close*d.px_factor/b.prev_close-1 <= -.029998 then 1 else 0 end)
-- sum(case when b.open/b.prev_close-1 <= -.019998 and m.close*d.px_factor/b.prev_close-1 <= -.049998 then 1 else 0 end) net
+  sum(case when b.open/b.prev_close-1 >= .019998 and m.close*d.px_factor/b.prev_close-1 >= .049998 then 1 else 0 end) chase,
+  sum(case when b.open/b.prev_close-1 <= -.019998 and m.close*d.px_factor/b.prev_close-1 >= .029998 then 1 else 0 end) bottom,
+  sum(case when b.open/b.prev_close-1 >= .019998 and m.close*d.px_factor/b.prev_close-1 <= -.029998 then 1 else 0 end) ex,
+  sum(case when b.open/b.prev_close-1 <= -.019998 and m.close*d.px_factor/b.prev_close-1 <= -.049998 then 1 else 0 end) panic
 from min5 m
 join bars b on m.date=b.date and m.code=b.code
 join min5_day d on m.date=d.date and m.code=d.code
@@ -57,8 +57,8 @@ ixrows = con.execute(
 con.close()
 
 nets = {}
-for d, s, v in rows:
-    nets.setdefault(str(d)[:10], {})[int(s)] = int(v)
+for d, s, c, bt, ex, pa in rows:
+    nets.setdefault(str(d)[:10], {})[int(s)] = (int(c), int(bt), int(ex), int(pa))
 
 idxmap, last_px = {}, {}
 for d, s, c in ixrows:
@@ -83,8 +83,11 @@ for d in days:
         continue
     pts = []
     for s in slots:
-        pts.append({"slot": s, "t": slot_clock(s), "net": nets[d][s],
-                    "chg": round((m[s] / base - 1) * 100, 2)})
+        c, bt, ex, pa = nets[d][s]
+        pts.append({"slot": s, "t": slot_clock(s), "net": c + bt - ex - pa,
+                    "chg": round((m[s] / base - 1) * 100, 2),
+                    "bull": c + bt, "bear": ex + pa,
+                    "chase": c, "bottom": bt, "ex": ex, "panic": pa})
     ns = [p["net"] for p in pts]
     cs = [p["chg"] for p in pts]
     mx, mn = max(ns), min(ns)
