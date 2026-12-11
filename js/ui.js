@@ -135,7 +135,9 @@ function renderPageHeader(title, subtitle, extraButtons = '') {
 let BENCH = { map: null, live: null };
 
 function benchmarkOf(code) {
-  let item = BENCH.map && BENCH.map[code];
+  // 本地股票代码可能带 .SH/.SZ 后缀，基准表统一按 6 位数字索引
+  let key = typeof extractDigits === 'function' ? extractDigits(code) : code;
+  let item = BENCH.map && (BENCH.map[key] || BENCH.map[code]);
   if (!item) return null;
   let kind = item[0], name = item[1];
   let pack = kind === 'C' ? (BENCH.live && BENCH.live.concepts) : (BENCH.live && BENCH.live.industries);
