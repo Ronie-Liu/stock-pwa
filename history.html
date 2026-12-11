@@ -26,6 +26,18 @@
   .card .k{font-size:11px;color:var(--muted);margin-bottom:2px}
   .card .v{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .card .v b{font-weight:600}
+  .bcw{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:10px}
+  .bcw h3{margin:0 0 4px;font-size:12px;font-weight:600}
+  .bcw h3 span{font-size:9.5px;color:var(--muted);font-weight:400;margin-left:4px}
+  .bcl{max-height:220px;overflow:auto;-webkit-overflow-scrolling:touch}
+  .bc{border-top:1px dashed var(--line);padding:6px 0}
+  .bc:first-child{border-top:0}
+  .bt{display:flex;align-items:baseline;gap:8px}
+  .bt b{font-size:12px}
+  .bt .dim{font-size:10px;color:var(--muted);margin-left:auto}
+  .br{display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:#6b7684;margin-top:2px}
+  .br i{font-style:normal;font-weight:600}
+  .empty{font-size:11px;color:var(--muted);padding:4px 0}
   .chart{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 4px 2px;height:250px}
   .chart canvas{width:100%;height:100%;display:block;touch-action:pan-y}
   .half{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
@@ -48,7 +60,10 @@
   <div class="nav"><button id="prev" aria-label="上一日">‹</button><div id="date">—</div><button id="next" aria-label="下一日">›</button></div>
 </header>
 <main>
-  <div class="sum" id="sum"></div>
+  <div class="bcw">
+    <h3>当日基本盘概念<span>跌幅前十 ∩ 成交额增量后十</span></h3>
+    <div class="bcl" id="bc"></div>
+  </div>
   <div class="chart"><canvas id="cv"></canvas></div>
   <div class="half" id="half"></div>
   <p class="tip">多=走高+抄底，空=走低+恐慌，净差=多-空<br>左右滑动可切换交易日</p>
@@ -66,10 +81,10 @@ async function boot() {
     DATES = j.dates || [];
     $('upd').textContent = j.updated ? '更新 ' + j.updated : '';
   } catch (e) {
-    $('sum').textContent = '数据加载失败：' + e.message;
+    $('bc').textContent = '数据加载失败：' + e.message;
     return;
   }
-  if (!DATES.length) { $('sum').textContent = '暂无履历数据'; return; }
+  if (!DATES.length) { $('bc').textContent = '暂无履历数据'; return; }
   cur = DATES.length - 1;
   loadDate();
 }
@@ -85,19 +100,22 @@ async function loadDate() {
     DATA = await r.json();
     render();
   } catch (e) {
-    $('sum').textContent = '加载失败：' + e.message;
+    $('bc').textContent = '加载失败：' + e.message;
   }
 }
 
 function render() {
-  const t = DATA, N = t.net, I = t.index;
-  $('sum').innerHTML =
-    `<div class="card"><div class="k">同花顺全A</div>`
-    + `<div class="v">开 <b class="${cls(I.open)}">${sp(I.open)}</b> 高 <b class="${cls(I.high)}">${sp(I.high)}</b> ${I.high_t}</div>`
-    + `<div class="v">低 <b class="${cls(I.low)}">${sp(I.low)}</b> ${I.low_t} 收 <b class="${cls(I.close)}">${sp(I.close)}</b></div></div>`
-    + `<div class="card"><div class="k">多空净差</div>`
-    + `<div class="v">9:35 <b>${N.open}</b> 高 <b>${N.max}</b> ${N.max_t}</div>`
-    + `<div class="v">低 <b>${N.min}</b> ${N.min_t} 收 <b>${N.close}</b></div></div>`;
+  const t = DATA;
+  const cs = t.concepts || [];
+  $('bc').innerHTML = cs.length ? cs.map((c) =>
+    `<div class="bc"><div class="bt"><b>${c.name}</b><span class="${cls(c.chg)}">${sp(c.chg)}</span>`
+    + `<span class="dim">额增 ${c.amt_inc > 0 ? '+' : ''}${c.amt_inc} 亿</span></div>`
+    + `<div class="br"><span>前20 <i class="${cls(c.chg20)}">${sp(c.chg20)}</i></span>`
+    + `<span>前10 <i class="${cls(c.chg10)}">${sp(c.chg10)}</i></span>`
+    + `<span>前5 <i class="${cls(c.chg5)}">${sp(c.chg5)}</i></span></div>`
+    + `<div class="br">` + [1, 2, 3, 4, 5].map((k) =>
+      `<span>T+${k} <i class="${cls(c['t' + k])}">${sp(c['t' + k])}</i></span>`).join('')
+    + `</div></div>`).join('') : '<div class="empty">当日无重叠概念</div>';
   $('half').innerHTML = t.half.map((p) =>
     `<div class="hc"><div class="t">${p.t}</div><div class="nv">${p.net}</div><div class="${cls(p.chg)}">${sp(p.chg)}</div>`
     + `<div class="bd"><span class="up">多${p.bull}</span> <span class="down">空${p.bear}</span></div>`
@@ -232,3 +250,4 @@ boot();
 </script>
 </body>
 </html>
+

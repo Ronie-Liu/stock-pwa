@@ -54,7 +54,57 @@ group by 1,2 order by 1,2
 ixrows = con.execute(
     "select trade_date, slot, close from idx_883957_min5 where close > 0 "
     "order by trade_date, slot").fetchall()
+import pandas as pd
+
+cmem = con.execute("select board_name, code from concept_final").df()
+bstart = (datetime.date.fromisoformat(START) - datetime.timedelta(days=45)).isoformat()
+px = con.execute(
+    "select code, cast(date as varchar) d, close, amount from bars "
+    "where date >= cast(? as date) and close > 0 and amount > 0", [bstart]).df()
 con.close()
+
+g = None
+try:
+    px["d"] = px.d.str[:10]
+    px = px.sort_values(["code", "d"])
+    gp = px.groupby("code")
+    px["r1"] = gp.close.pct_change(1)
+    for n in (5, 10, 20):
+        px["r%d" % n] = gp.close.pct_change(n)
+    for n in (1, 2, 3, 4, 5):
+        px["f%d" % n] = gp.close.shift(-n) / px.close - 1
+    px["amt_d"] = px.amount - gp.amount.shift(1)
+    m = px.merge(cmem, on="code")
+    g = m.groupby(["d", "board_name"]).agg(
+        chg=("r1", "mean"), chg5=("r5", "mean"), chg10=("r10", "mean"), chg20=("r20", "mean"),
+        t1=("f1", "mean"), t2=("f2", "mean"), t3=("f3", "mean"), t4=("f4", "mean"),
+        t5=("f5", "mean"), amt=("amount", "sum"), amt_inc=("amt_d", "sum"),
+        n=("code", "size")).reset_index()
+    g["amt_inc"] = g.amt_inc / 1e8
+except Exception as e:
+    print("概念计算失败:", e)
+
+basic = {}
+if g is not None and len(g):
+    def fx(v):
+        return None if v is None or pd.isna(v) else round(float(v) * 100, 2)
+    def fa(v):
+        return None if v is None or pd.isna(v) else round(float(v), 2)
+    gg1 = g.dropna(subset=["amt_inc"])
+    for d, gg in gg1.groupby("d"):
+        if d < START:
+            continue
+        lose = set(gg.nsmallest(10, "chg").board_name)
+        shrink = set(gg.nsmallest(10, "amt_inc").board_name)
+        inter = lose & shrink
+        arr = []
+        for nm in inter:
+            r = gg[gg.board_name == nm].iloc[0]
+            arr.append({"name": nm, "chg": fx(r.chg), "amt_inc": fa(r.amt_inc),
+                        "chg20": fx(r.chg20), "chg10": fx(r.chg10), "chg5": fx(r.chg5),
+                        "t1": fx(r.t1), "t2": fx(r.t2), "t3": fx(r.t3),
+                        "t4": fx(r.t4), "t5": fx(r.t5)})
+        basic[d] = sorted(arr, key=lambda x: (x["chg"] is None, x["chg"]))
 
 nets = {}
 for d, s, c, bt, ex, pa in rows:
@@ -102,6 +152,7 @@ for d in days:
                   "high_t": next(p["t"] for p in pts if p["chg"] == hx),
                   "low_t": next(p["t"] for p in pts if p["chg"] == lx)},
         "half": [p for p in pts if p["slot"] in HALF],
+        "concepts": basic.get(d, []),
     }
     fp = os.path.join(OUT, d + ".json")
     txt = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
