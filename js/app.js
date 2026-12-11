@@ -47,7 +47,7 @@ async function initApp() {
   initMarketData().catch(e => console.log('大盘数据初始化失败:', e));
 
   // 当日超额基准（基本盘概念 / 三级行业等权），后台加载并每 5 分钟刷新
-  loadBenchmark();
+  ensureBenchmark();
   setInterval(() => { loadBenchmark().catch(() => {}); }, 300000);
   // 后台初始化老三板数据，完成后自动刷新老三板页面
   initThirdBoardData().then((r) => {
@@ -108,27 +108,38 @@ async function loadBenchmark() {
   } catch (e) {
     map = null;
   }
+  // 盘中基准与静态映射并行拉取，缩短首屏等待
+  let liveTask = fetch(BENCH_BASE + 'bench_live.json?t=' + stamp,
+    { cache: 'no-store', signal: AbortSignal.timeout(12000) })
+    .then((response) => response.json())
+    .catch(() => null);
   if (!map) {
     try {
       let response = await fetch(BENCH_BASE + 'bench_static.json?t=' + stamp,
         { cache: 'no-store', signal: AbortSignal.timeout(15000) });
       let pack = await response.json();
-      if (!pack || !pack.map) return;
-      map = pack.map;
-      localStorage.setItem('bench_static', JSON.stringify({ at: stamp, map: map }));
+      if (pack && pack.map) {
+        map = pack.map;
+        localStorage.setItem('bench_static', JSON.stringify({ at: stamp, map: map }));
+      }
     } catch (e) {
-      return;
+      // 映射拿不到就保持原样，下一轮再试
     }
   }
-  BENCH.map = map;
-  try {
-    let response = await fetch(BENCH_BASE + 'bench_live.json?t=' + stamp,
-      { cache: 'no-store', signal: AbortSignal.timeout(12000) });
-    BENCH.live = await response.json();
-  } catch (e) {
-    // 保留旧基准，下一轮再试
-  }
+  if (map) BENCH.map = map;
+  let live = await liveTask;
+  if (live && live.concepts) BENCH.live = live;
   rerenderHoldingsWithBench();
+}
+
+let benchPromise = null;
+
+/* 首屏渲染自选股前先等基准就绪（最多等 3 秒），避免先闪「--」 */
+function ensureBenchmark() {
+  if (!benchPromise) {
+    benchPromise = loadBenchmark().catch(() => { benchPromise = null; });
+  }
+  return benchPromise;
 }
 
 /* 基准到达后，用已缓存的行情重绘自选股卡片（不再重新拉行情） */
@@ -449,6 +460,8 @@ async function renderHoldingsPage() {
       </div>`;
   } else {
     listContainer.innerHTML = '<div class="loading-indicator"><span class="spinner"></span> 加载行情中...</div>';
+    // 先等基准数据（最多 3 秒），再拉行情，避免当日超额先显示 "--"
+    await Promise.race([ensureBenchmark(), new Promise((resolve) => setTimeout(resolve, 3000))]);
     await refreshHoldingsQuotes();
   }
 
