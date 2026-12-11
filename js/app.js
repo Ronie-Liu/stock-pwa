@@ -45,6 +45,10 @@ async function initApp() {
 
   // 后台初始化大盘数据（不阻塞UI）
   initMarketData().catch(e => console.log('大盘数据初始化失败:', e));
+
+  // 当日超额基准（基本盘概念 / 三级行业等权），后台加载并每 5 分钟刷新
+  loadBenchmark();
+  setInterval(() => { loadBenchmark().catch(() => {}); }, 300000);
   // 后台初始化老三板数据，完成后自动刷新老三板页面
   initThirdBoardData().then((r) => {
     console.log('老三板初始化完成:', r);
@@ -88,7 +92,56 @@ function startQuoteAutoRefresh() {
       refreshHoldingsQuotes().catch(() => {});
     }
     syncIframes();
+    loadBenchmark().catch(() => {});
   });
+}
+
+// ===== 当日超额基准 =====
+const BENCH_BASE = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/';
+
+async function loadBenchmark() {
+  let stamp = Date.now();
+  let map = null;
+  try {
+    let cached = JSON.parse(localStorage.getItem('bench_static') || 'null');
+    if (cached && cached.map && stamp - cached.at < 6 * 3600 * 1000) map = cached.map;
+  } catch (e) {
+    map = null;
+  }
+  if (!map) {
+    try {
+      let response = await fetch(BENCH_BASE + 'bench_static.json?t=' + stamp,
+        { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      let pack = await response.json();
+      if (!pack || !pack.map) return;
+      map = pack.map;
+      localStorage.setItem('bench_static', JSON.stringify({ at: stamp, map: map }));
+    } catch (e) {
+      return;
+    }
+  }
+  BENCH.map = map;
+  try {
+    let response = await fetch(BENCH_BASE + 'bench_live.json?t=' + stamp,
+      { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+    BENCH.live = await response.json();
+  } catch (e) {
+    // 保留旧基准，下一轮再试
+  }
+  rerenderHoldingsWithBench();
+}
+
+/* 基准到达后，用已缓存的行情重绘自选股卡片（不再重新拉行情） */
+function rerenderHoldingsWithBench() {
+  if (currentTab !== 'holdings' || !holdingsStocks.length || !holdingsQuotes.length) return;
+  let container = document.getElementById('holdings-content');
+  if (!container) return;
+  let sorted = sortHoldingsStocks(holdingsStocks, holdingsQuotes);
+  container.innerHTML = renderStockList(sorted, holdingsQuotes, true);
+  if (typeof hydrateStockTags === 'function') hydrateStockTags(container);
+  bindCardEvents(container, true);
+  if (typeof hydrateRangeMax === 'function') hydrateRangeMax(container, holdingsQuotes);
+  if (typeof hydrateVolumeRatio === 'function') hydrateVolumeRatio(container, holdingsQuotes);
 }
 
 

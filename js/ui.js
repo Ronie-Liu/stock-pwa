@@ -131,6 +131,26 @@ function renderPageHeader(title, subtitle, extraButtons = '') {
   `;
 }
 
+// ===== 当日超额基准（基本盘概念等权 / 三级行业等权） =====
+let BENCH = { map: null, live: null };
+
+function benchmarkOf(code) {
+  let item = BENCH.map && BENCH.map[code];
+  if (!item) return null;
+  let kind = item[0], name = item[1];
+  let pack = kind === 'C' ? (BENCH.live && BENCH.live.concepts) : (BENCH.live && BENCH.live.industries);
+  let pct = pack && typeof pack[name] === 'number' ? pack[name] : null;
+  return { kind: kind, name: name, pct: pct };
+}
+
+/* 当日超额 = 个股涨幅 - 基准等权涨幅 */
+function excessOf(quote) {
+  if (!quote || quote.px_change_rate == null) return null;
+  let bench = benchmarkOf(quote.code);
+  if (!bench || bench.pct == null) return null;
+  return { value: quote.px_change_rate - bench.pct, name: bench.name, pct: bench.pct, kind: bench.kind };
+}
+
 function renderStockCard(stock, quote, index, total, isHoldings) {
   let price = quote?.last_px;
   let changeRate = quote?.px_change_rate;
@@ -143,11 +163,11 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
     else if (changeRate < 0) { changeClass = 'down'; changeColor = 'color:var(--down-color)'; }
   }
 
-  // 持仓股：计算目标达成率
-  let targetRate = null;
-  if (isHoldings && price && stock.target_price && stock.target_price > 0) {
-    targetRate = price / stock.target_price;
-  }
+  // 当日超额：基本盘内对标所属概念等权涨幅，否则对标三级行业等权涨幅
+  const excess = isHoldings ? excessOf(quote) : null;
+  const excessTitle = excess
+    ? `对标${excess.kind === 'C' ? '概念' : '三级行业'} ${excess.name} ${excess.pct > 0 ? '+' : ''}${excess.pct.toFixed(2)}%`
+    : '暂无基准数据';
 
   let confirmClass = '';
   if (stock._confirmDelete) confirmClass = 'confirming-delete';
@@ -174,9 +194,9 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
           <span class="data-label">实时量比</span>
           <span class="data-value bold volume-ratio">--</span>
         </div>
-        <div class="data-col">
-          <span class="data-label">目标达成率</span>
-          <span class="data-value bold" style="color:${targetRate && targetRate >= 1 ? 'var(--accent)' : 'var(--text)'}">${targetRate ? targetRate.toFixed(2) + 'x' : '--'}</span>
+        <div class="data-col" title="${escapeHtml(excessTitle)}">
+          <span class="data-label">当日超额</span>
+          <span class="data-value bold" style="color:${excess && excess.value > 0 ? 'var(--up-color)' : excess && excess.value < 0 ? 'var(--down-color)' : 'var(--text)'}">${excess ? (excess.value > 0 ? '+' : '') + excess.value.toFixed(2) + '%' : '--'}</span>
         </div>
         <div class="data-col">
           <span class="data-label">换手率</span>
