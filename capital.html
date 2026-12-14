@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0f16">
+  <title>资金潮汐 · 5分钟</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0a0f16; --card:#0d161f; --line:#1a2733; --ink:#dfe8f2;
+      --sub:#7f93a6; --mute:#5b6c80; --up:#f4687a; --down:#3fc39b; --accent:#8d99a8; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; background: var(--bg); color: var(--ink);
+      font: 13px/1.45 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body { padding: 0 10px calc(18px + env(safe-area-inset-bottom)); min-height: 100vh; }
+    .top { position: sticky; top: 0; z-index: 5; padding: 10px 2px 8px; background: var(--bg); }
+    .h1 { display: flex; align-items: baseline; gap: 6px; font-size: 16px; font-weight: 600; }
+    .h1 em { padding: 1px 6px; border: 1px solid #22303f; border-radius: 8px;
+      color: var(--sub); font-size: 9px; font-style: normal; }
+    .sub { margin-top: 3px; color: var(--mute); font-size: 10px; }
+    .chips { display: flex; gap: 6px; padding: 0 0 8px; overflow: auto; }
+    .chips button { flex: 0 0 auto; padding: 5px 12px; border: 1px solid #22303f; border-radius: 14px;
+      background: #111b26; color: #9fb0c2; font: 11px/1.4 inherit; }
+    .chips button.on { border-color: #3f6b58; background: #1d3a31; color: #d6efe2; }
+    .card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--card); }
+    .market { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .market b { font-size: 16px; font-variant-numeric: tabular-nums; }
+    .market span { color: var(--sub); font-size: 10px; }
+    .market .pct { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .sec { margin-top: 12px; }
+    .sec-head { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 5px; }
+    .sec-head b { font-size: 12px; font-weight: 600; letter-spacing: .4px; }
+    .sec-head span { color: var(--mute); font-size: 9px; }
+    .sec-head em { margin-left: auto; color: var(--mute); font-size: 9px; font-style: normal; }
+    .list { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+    .row { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 11px;
+      border-top: 1px solid #121c26; }
+    .row:first-child { border-top: 0; }
+    .bar { position: absolute; left: 0; top: 0; bottom: 0; opacity: .10; }
+    .nm { min-width: 0; flex: 1 1 auto; }
+    .nm b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-size: 12.5px; font-weight: 500; }
+    .nm em { color: var(--mute); font-size: 9.5px; font-style: normal; }
+    .val { flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
+    .val b { display: block; font-size: 13px; font-weight: 600; }
+    .val i { display: block; color: var(--mute); font-size: 9px; font-style: normal; }
+    .up { color: var(--up); }
+    .down { color: var(--down); }
+    .more { width: 100%; padding: 9px; border: 0; border-top: 1px solid #121c26;
+      background: #0b131b; color: var(--sub); font: 11px/1.4 inherit; }
+    .empty { padding: 26px; text-align: center; color: var(--mute); font-size: 11px; }
+    .note { margin: 12px 2px 0; color: #4f6075; font-size: 9.5px; line-height: 1.6; }
+    .flash { animation: flash 1.1s ease-out; }
+    @keyframes flash { from { background: rgba(80,140,200,.14); } to { background: transparent; } }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div class="h1">资金潮汐 <em>5分钟</em><span id="clock" style="margin-left:auto;color:#4f6075;font-size:9px"></span></div>
+    <div class="sub" id="sub">加载中…</div>
+  </div>
+  <div class="chips" id="unis">
+    <button type="button" data-universe="theme" class="on">主题</button>
+    <button type="button" data-universe="segment">细分</button>
+    <button type="button" data-universe="concept">概念（弱中以上）</button>
+  </div>
+  <div class="card market" id="market"></div>
+  <section class="sec">
+    <div class="sec-head"><b class="up">资金流入</b><span>份额较昨日全天上升</span><em id="in-meta"></em></div>
+    <div class="list" id="inflow"><div class="empty">加载中…</div></div>
+  </section>
+  <section class="sec">
+    <div class="sec-head"><b class="down">资金流出</b><span>份额较昨日全天下降</span><em id="out-meta"></em></div>
+    <div class="list" id="outflow"><div class="empty">加载中…</div></div>
+  </section>
+  <div class="note">
+    份额 = 对象成交额 ÷ 同口径合计；Δ份额 = 今日此刻累计份额 − 昨日全天收盘份额（pp）；
+    强度 = 成交额增量 ÷ 自由流通市值（剔除前五大股东）；增量 = 今日此刻 − 昨日全天（早盘为负属正常）。
+    盘中每 5 分钟更新一次。
+  </div>
+  <script>
+    (function () {
+      const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/capital_';
+      const state = { universe: 'theme', data: null, expanded: { inflow: false, outflow: false } };
+      const fmt = (value, digits = 2) => (value === null || value === undefined || isNaN(value))
+        ? '—' : Number(value).toFixed(digits);
+      const signed = (value, digits = 2) => (value === null || value === undefined || isNaN(value))
+        ? '—' : (value > 0 ? '+' : '') + Number(value).toFixed(digits);
+      const limit = 10;
+
+      function renderList(target, rows, tone) {
+        const box = document.getElementById(target);
+        const key = target;
+        const total = rows.length;
+        const shown = state.expanded[key] ? rows : rows.slice(0, limit);
+        document.getElementById(tone === 'up' ? 'in-meta' : 'out-meta').textContent =
+          total ? `${total} 个` : '';
+        if (!rows.length) {
+          box.innerHTML = '<div class="empty">暂无</div>';
+          return;
+        }
+        const max = Math.max(...rows.map((row) => Math.abs(row.dshare || 0)), 0.01);
+        box.innerHTML = shown.map((row) => {
+          const width = Math.min(100, Math.abs(row.dshare || 0) / max * 100);
+          const color = tone === 'up' ? '#f4687a' : '#3fc39b';
+          const strength = row.strength === null || row.strength === undefined
+            ? '—' : `${signed(row.strength, 2)}%`;
+          return `<div class="row">
+            <i class="bar" style="width:${width}%;background:${color}"></i>
+            <div class="nm"><b>${row.name}${row.parent ? ` <em>${row.parent}</em>` : ''}</b>
+              <em>增量 ${signed(row.delta, 1)} 亿 · 强度 ${strength} · 份额 ${fmt(row.share, 2)}%</em></div>
+            <div class="val"><b class="${tone}">${signed(row.dshare, 2)}pp</b>
+              <i>昨日全天 ${fmt(row.prev_share, 2)}%</i></div>
+          </div>`;
+        }).join('') + (total > limit
+          ? `<button class="more" data-more="${key}">${state.expanded[key] ? '收起' : `展开全部 ${total} 个`}</button>`
+          : '');
+        const more = box.querySelector('[data-more]');
+        if (more) {
+          more.addEventListener('click', () => {
+            state.expanded[key] = !state.expanded[key];
+            paint();
+          });
+        }
+      }
+
+      function paint() {
+        const data = state.data;
+        if (!data) return;
+        document.getElementById('sub').textContent =
+          `${data.date} ${data.time} · 对比昨日全天（${data.prev}收盘）· ${data.label}`;
+        document.getElementById('clock').textContent = (data.generated_at || '').slice(11, 16);
+        const market = data.market || {};
+        const rowsAll = data.rows || [];
+        const groupTotal = rowsAll.reduce((sum, row) => sum + (row.amount || 0), 0);
+        document.getElementById('market').innerHTML =
+          `<b>${fmt(market.amount, 0)} 亿</b><span>全市场成交额（累计至此）</span>`
+          + `<span class="pct ${market.delta_pct >= 0 ? 'up' : 'down'}">`
+          + `${signed(market.delta_pct, 1)}%</span>`
+          + `<span style="flex:1 0 100%;color:#5b6c80">昨日全天 ${fmt(market.prev, 0)} 亿 · `
+          + `板块合计 ${fmt(groupTotal, 0)} 亿 · 份额按板块合计归一</span>`;
+        const rows = rowsAll.filter((row) => typeof row.dshare === 'number');
+        renderList('inflow', rows.filter((row) => row.dshare > 0).sort((a, b) => b.dshare - a.dshare), 'up');
+        renderList('outflow', rows.filter((row) => row.dshare < 0).sort((a, b) => a.dshare - b.dshare), 'down');
+      }
+
+      async function load() {
+        const url = OSS + state.universe + '.json';
+        try {
+          const response = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          state.data = await response.json();
+        } catch (error) {
+          try {
+            const response = await fetch('/api/v1/capital/live?universe=' + state.universe,
+              { cache: 'no-store' });
+            state.data = await response.json();
+          } catch (fallbackError) {
+            document.getElementById('sub').textContent = '数据加载失败，稍后自动重试';
+            return;
+          }
+        }
+        paint();
+      }
+
+      document.querySelectorAll('#unis button').forEach((button) => {
+        button.addEventListener('click', () => {
+          if (state.universe === button.dataset.universe) return;
+          state.universe = button.dataset.universe;
+          state.expanded = { inflow: false, outflow: false };
+          document.querySelectorAll('#unis button').forEach((item) => {
+            item.classList.toggle('on', item === button);
+          });
+          document.getElementById('inflow').innerHTML = '<div class="empty">加载中…</div>';
+          document.getElementById('outflow').innerHTML = '<div class="empty">加载中…</div>';
+          load();
+        });
+      });
+
+      window.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'pageSync') load();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) load();
+      });
+      load();
+      setInterval(() => { if (!document.hidden) load(); }, 60000);
+    }());
+  </script>
+</body>
+</html>
