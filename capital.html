@@ -96,7 +96,7 @@
   </section>
   <div class="note">
     份额 = 对象成交额 ÷ 同口径合计；Δ份额 = 今日此刻累计份额 − 昨日全天收盘份额（pp）；
-    强度 = 成交额增量 ÷ 自由流通市值（剔除前五大股东）；增量 = 今日此刻 − 昨日全天（早盘为负属正常）。
+    增量 = 今日此刻累计成交额 − 昨日同一时刻，强度 = 增量 ÷ 自由流通市值（剔除前五大股东）。
     盘中每 5 分钟更新一次。
   </div>
   <script>
@@ -225,8 +225,9 @@
           `<b>${fmt(market.amount, 0)} 亿</b><span>全市场成交额（累计至此）</span>`
           + `<span class="pct ${market.delta_pct >= 0 ? 'up' : 'down'}">`
           + `${signed(market.delta_pct, 1)}%</span>`
-          + `<span style="flex:1 0 100%;color:#5b6c80">昨日全天 ${fmt(market.prev, 0)} 亿 · `
-          + `板块合计 ${fmt(groupTotal, 0)} 亿 · 份额按板块合计归一</span>`;
+          + `<span style="flex:1 0 100%;color:#5b6c80">昨日同期 ${fmt(market.prev, 0)} 亿`
+          + `${market.prev_full ? ` · 昨日全天 ${fmt(market.prev_full, 0)} 亿` : ''}`
+          + ` · 板块合计 ${fmt(groupTotal, 0)} 亿 · 份额按板块合计归一</span>`;
         const rows = rowsAll.filter((row) => typeof row.dshare === 'number');
         renderFlow(data);
         renderList('inflow', rows.filter((row) => row.dshare > 0), 'up');
