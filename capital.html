@@ -36,7 +36,7 @@
     .row { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 11px;
       border-top: 1px solid #121c26; }
     .row:first-child { border-top: 0; }
-    .bar { position: absolute; left: 0; top: 0; bottom: 0; opacity: .10; }
+    .bar { position: absolute; left: 0; top: 0; bottom: 0; opacity: .10; pointer-events: none; }
     .nm { min-width: 0; flex: 1 1 auto; }
     .nm > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       font-size: 12.5px; font-weight: 500; }
@@ -59,6 +59,21 @@
     .traj-legend i { display: inline-block; width: 9px; height: 2px; border-radius: 1px; }
     .empty { padding: 26px; text-align: center; color: var(--mute); font-size: 11px; }
     .note { margin: 12px 2px 0; color: #4f6075; font-size: 9.5px; line-height: 1.6; }
+    .sheet { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; }
+    .sheet[hidden] { display: none; }
+    .sheet-mask { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); }
+    .sheet-panel { position: relative; display: flex; flex-direction: column; width: 100%;
+      max-height: 76vh; padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+      border-top: 1px solid #1f2c3a; border-radius: 14px 14px 0 0; background: #0d161f; }
+    .sheet-head { display: flex; align-items: center; gap: 8px; padding: 2px 2px 6px; flex: 0 0 auto; }
+    .sheet-head b { font-size: 13px; font-weight: 600; }
+    .sheet-head button { margin-left: auto; padding: 3px 10px; border: 1px solid #22303f;
+      border-radius: 10px; background: #111b26; color: #9fb0c2; font: 11px/1.4 inherit; }
+    .sheet .chips { padding-bottom: 4px; flex: 0 0 auto; }
+    .sheet-meta { padding: 0 2px 4px; color: #5f7488; font-size: 9px; flex: 0 0 auto; }
+    .sheet-list { flex: 1 1 auto; overflow: auto; }
+    .sheet-list .row { padding: 7px 10px; }
+    .row[data-key] { cursor: pointer; }
     .flash { animation: flash 1.1s ease-out; }
     @keyframes flash { from { background: rgba(80,140,200,.14); } to { background: transparent; } }
   </style>
@@ -99,11 +114,27 @@
     增量 = 今日此刻累计成交额 − 昨日同一时刻，强度 = 增量 ÷ 自由流通市值（剔除前五大股东）；
     全市场成交额取同花顺全A（883957）。盘中每 5 分钟更新一次。
   </div>
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-mask" id="sheet-mask"></div>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <b id="sheet-title">成分股</b>
+        <button type="button" id="sheet-close">关闭</button>
+      </div>
+      <div class="chips" id="sheet-sorts">
+        <button type="button" data-sort="ret" class="on">按涨幅</button>
+        <button type="button" data-sort="ratio">按增量/流通市值</button>
+      </div>
+      <div class="sheet-meta" id="sheet-meta"></div>
+      <div class="list sheet-list" id="sheet-list"><div class="empty">加载中…</div></div>
+    </div>
+  </div>
   <script>
     (function () {
       const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/capital_';
       const state = { universe: 'theme', sort: 'dshare', data: null,
-                      expanded: { inflow: false, outflow: false } };
+                      expanded: { inflow: false, outflow: false },
+                      sheetKey: null, sheetSort: 'ret', sheetRows: [], sheetTime: '' };
       const fmt = (value, digits = 2) => (value === null || value === undefined || isNaN(value))
         ? '—' : Number(value).toFixed(digits);
       const signed = (value, digits = 2) => (value === null || value === undefined || isNaN(value))
@@ -192,7 +223,7 @@
           const upText = typeof row.up_ratio === 'number' ? ` · 上涨 ${Math.round(row.up_ratio)}%` : '';
           const trend = (row.trend || []).map((value) => (
             typeof value === 'number' ? signed(value, 2) : '—')).join(' → ') || '—';
-          return `<div class="row">
+          return `<div class="row" data-key="${encodeURIComponent(`${row.name}|${row.parent}`)}">
             <i class="bar" style="width:${width}%;background:${color}"></i>
             <div class="nm"><b>${row.name}${row.parent ? ` <em>${row.parent}</em>` : ''}</b>
               <em>赚钱效应 <span class="${retClass}">${retText}</span>${upText} · 增量 ${signed(row.delta, 1)} 亿</em>
@@ -275,6 +306,88 @@
             item.classList.toggle('on', item === button);
           });
           paint();
+        });
+      });
+
+      const sheet = document.getElementById('sheet');
+      const memberCache = {};
+
+      function renderSheet() {
+        const rows = (state.sheetRows || []).slice().sort((a, b) => (
+          state.sheetSort === 'ratio'
+            ? (b.ratio === null || b.ratio === undefined ? -999 : b.ratio)
+              - (a.ratio === null || a.ratio === undefined ? -999 : a.ratio)
+            : (b.ret === null || b.ret === undefined ? -999 : b.ret)
+              - (a.ret === null || a.ret === undefined ? -999 : a.ret)));
+        const up = rows.filter((row) => (row.ret || 0) > 0).length;
+        document.getElementById('sheet-meta').textContent =
+          `${rows.length} 只 · 上涨 ${up} 只（${rows.length ? Math.round(up / rows.length * 100) : 0}%）`
+          + `${state.sheetTime ? ` · ${state.sheetTime}` : ''}`;
+        document.getElementById('sheet-list').innerHTML = rows.map((row) => `
+          <div class="row">
+            <div class="nm"><b>${row.name}</b>
+              <em>${row.code} · 成交 ${fmt(row.amount, 1)} 亿 · 增量 ${signed(row.delta, 1)} 亿`
+              + ` · 自由流通 ${fmt(row.mv, 1)} 亿</em></div>
+            <div class="val"><b class="${(row.ret || 0) >= 0 ? 'up' : 'down'}">${signed(row.ret, 2)}%</b>
+              <i>占流通市值 ${row.ratio === null || row.ratio === undefined
+                ? '—' : `${signed(row.ratio, 2)}%`}</i></div>
+          </div>`).join('') || '<div class="empty">暂无成分股</div>';
+      }
+
+      async function openSheet(key) {
+        const [name, parent] = key.split('|');
+        document.getElementById('sheet-title').textContent = parent ? `${name} · ${parent}` : name;
+        document.getElementById('sheet-meta').textContent = '';
+        document.getElementById('sheet-list').innerHTML = '<div class="empty">加载中…</div>';
+        sheet.hidden = false;
+        state.sheetKey = key;
+        const universe = state.universe;
+        try {
+          let bundle = memberCache[universe];
+          if (!bundle || Date.now() - bundle.at > 240000) {
+            let data = null;
+            try {
+              const response = await fetch(`${OSS}members_${universe}.json?t=${Date.now()}`,
+                { cache: 'no-store' });
+              if (!response.ok) throw new Error('HTTP ' + response.status);
+              data = await response.json();
+            } catch (error) {
+              const response = await fetch('/api/v1/capital/members?universe=' + universe,
+                { cache: 'no-store' });
+              data = await response.json();
+            }
+            bundle = memberCache[universe] = { at: Date.now(), data: data };
+          }
+          if (state.sheetKey !== key || state.universe !== universe) return;
+          state.sheetRows = (bundle.data.objects || {})[key] || [];
+          state.sheetTime = bundle.data.time || '';
+          renderSheet();
+        } catch (error) {
+          document.getElementById('sheet-list').innerHTML = '<div class="empty">数据加载失败</div>';
+        }
+      }
+
+      function closeSheet() {
+        sheet.hidden = true;
+        state.sheetKey = null;
+      }
+
+      document.getElementById('sheet-close').addEventListener('click', closeSheet);
+      document.getElementById('sheet-mask').addEventListener('click', closeSheet);
+      document.querySelectorAll('#sheet-sorts button').forEach((button) => {
+        button.addEventListener('click', () => {
+          state.sheetSort = button.dataset.sort;
+          document.querySelectorAll('#sheet-sorts button').forEach((item) => {
+            item.classList.toggle('on', item === button);
+          });
+          renderSheet();
+        });
+      });
+      ['inflow', 'outflow'].forEach((id) => {
+        document.getElementById(id).addEventListener('click', (event) => {
+          if (event.target.closest('[data-more]')) return;
+          const row = event.target.closest('.row[data-key]');
+          if (row) openSheet(decodeURIComponent(row.dataset.key));
         });
       });
 
