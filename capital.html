@@ -96,8 +96,8 @@
   </section>
   <div class="note">
     份额 = 对象成交额 ÷ 同口径合计；Δ份额 = 今日此刻累计份额 − 昨日全天收盘份额（pp）；
-    增量 = 今日此刻累计成交额 − 昨日同一时刻，强度 = 增量 ÷ 自由流通市值（剔除前五大股东）。
-    盘中每 5 分钟更新一次。
+    增量 = 今日此刻累计成交额 − 昨日同一时刻，强度 = 增量 ÷ 自由流通市值（剔除前五大股东）；
+    全市场成交额取同花顺全A（883957）。盘中每 5 分钟更新一次。
   </div>
   <script>
     (function () {
@@ -222,7 +222,7 @@
         const rowsAll = data.rows || [];
         const groupTotal = rowsAll.reduce((sum, row) => sum + (row.amount || 0), 0);
         document.getElementById('market').innerHTML =
-          `<b>${fmt(market.amount, 0)} 亿</b><span>全市场成交额（累计至此）</span>`
+          `<b>${fmt(market.amount, 0)} 亿</b><span>同花顺全A成交额（累计至此）</span>`
           + `<span class="pct ${market.delta_pct >= 0 ? 'up' : 'down'}">`
           + `${signed(market.delta_pct, 1)}%</span>`
           + `<span style="flex:1 0 100%;color:#5b6c80">昨日同期 ${fmt(market.prev, 0)} 亿`
