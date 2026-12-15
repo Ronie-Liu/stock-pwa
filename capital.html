@@ -38,9 +38,12 @@
     .row:first-child { border-top: 0; }
     .bar { position: absolute; left: 0; top: 0; bottom: 0; opacity: .10; }
     .nm { min-width: 0; flex: 1 1 auto; }
-    .nm b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    .nm > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       font-size: 12.5px; font-weight: 500; }
-    .nm em { color: var(--mute); font-size: 9.5px; font-style: normal; }
+    .nm em { display: block; color: var(--mute); font-size: 9px; font-style: normal;
+      line-height: 1.5; }
+    .nm em span.up { color: var(--up); }
+    .nm em span.down { color: var(--down); }
     .val { flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
     .val b { display: block; font-size: 13px; font-weight: 600; }
     .val i { display: block; color: var(--mute); font-size: 9px; font-style: normal; }
@@ -48,6 +51,12 @@
     .down { color: var(--down); }
     .more { width: 100%; padding: 9px; border: 0; border-top: 1px solid #121c26;
       background: #0b131b; color: var(--sub); font: 11px/1.4 inherit; }
+    .traj { padding: 6px 8px 8px; }
+    .traj svg { display: block; width: 100%; height: auto; }
+    .traj-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px;
+      color: var(--sub); font-size: 9px; }
+    .traj-legend span { display: inline-flex; align-items: center; gap: 3px; }
+    .traj-legend i { display: inline-block; width: 9px; height: 2px; border-radius: 1px; }
     .empty { padding: 26px; text-align: center; color: var(--mute); font-size: 11px; }
     .note { margin: 12px 2px 0; color: #4f6075; font-size: 9.5px; line-height: 1.6; }
     .flash { animation: flash 1.1s ease-out; }
@@ -64,7 +73,19 @@
     <button type="button" data-universe="segment">细分</button>
     <button type="button" data-universe="concept">概念（弱中以上）</button>
   </div>
+  <div class="chips" id="sorts">
+    <button type="button" data-sort="dshare" class="on">按份额迁移</button>
+    <button type="button" data-sort="ret">按今日涨幅</button>
+    <button type="button" data-sort="trend3">按3日累计</button>
+  </div>
   <div class="card market" id="market"></div>
+  <section class="sec" id="traj-sec">
+    <div class="sec-head"><b>当日潮汐轨迹</b><span>累计份额 − 昨日全天（pp）</span><em id="traj-meta"></em></div>
+    <div class="card traj">
+      <div id="traj"></div>
+      <div class="traj-legend" id="traj-legend"></div>
+    </div>
+  </section>
   <section class="sec">
     <div class="sec-head"><b class="up">资金流入</b><span>份额较昨日全天上升</span><em id="in-meta"></em></div>
     <div class="list" id="inflow"><div class="empty">加载中…</div></div>
@@ -81,34 +102,101 @@
   <script>
     (function () {
       const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/capital_';
-      const state = { universe: 'theme', data: null, expanded: { inflow: false, outflow: false } };
+      const state = { universe: 'theme', sort: 'dshare', data: null,
+                      expanded: { inflow: false, outflow: false } };
       const fmt = (value, digits = 2) => (value === null || value === undefined || isNaN(value))
         ? '—' : Number(value).toFixed(digits);
       const signed = (value, digits = 2) => (value === null || value === undefined || isNaN(value))
         ? '—' : (value > 0 ? '+' : '') + Number(value).toFixed(digits);
       const limit = 10;
 
+      function trendSum(row) {
+        return (row.trend || []).reduce((sum, value) => sum + (typeof value === 'number' ? value : 0), 0);
+      }
+
+      function metricOf(row) {
+        if (state.sort === 'ret') return typeof row.ret === 'number' ? row.ret : -999;
+        if (state.sort === 'trend3') return trendSum(row);
+        return row.dshare;
+      }
+
+      function renderFlow(data) {
+        const flow = data.flow;
+        const section = document.getElementById('traj-sec');
+        if (!flow || !flow.lines || flow.lines.length < 2) {
+          section.hidden = true;
+          return;
+        }
+        section.hidden = false;
+        const times = flow.times || [];
+        const width = 344, height = 138, left = 30, right = 6, top = 8, bottom = 18;
+        const values = flow.lines.reduce((list, line) => list.concat(
+          (line.values || []).filter((value) => typeof value === 'number')), []);
+        const bound = Math.max(0.3, ...values.map((value) => Math.abs(value)));
+        const px = (index) => left + (width - left - right)
+          * (times.length <= 1 ? 0 : index / (times.length - 1));
+        const py = (value) => top + (height - top - bottom) * (1 - (value + bound) / (2 * bound));
+        const colors = ['#f4687a', '#e05666', '#c94a5a', '#b3424f', '#9c3a46',
+          '#2c9a6d', '#1f7a55', '#177a55', '#0f4d37', '#0a3b2a'];
+        const paths = flow.lines.map((line, index) => {
+          const points = (line.values || []).map((value, position) => (
+            typeof value === 'number' ? `${px(position).toFixed(1)},${py(value).toFixed(1)}` : null))
+            .filter(Boolean);
+          if (points.length < 2) return '';
+          return `<polyline points="${points.join(' ')}" fill="none"`
+            + ` stroke="${colors[index % colors.length]}" stroke-width="1.5"`
+            + ' stroke-linejoin="round" />';
+        }).join('');
+        const zero = `<line x1="${left}" y1="${py(0)}" x2="${width - right}" y2="${py(0)}"`
+          + ' stroke="#2a3744" stroke-dasharray="3 3" />'
+          + `<text x="2" y="${py(0) + 3}" fill="#5f7488" font-size="8">0</text>`
+          + `<text x="2" y="${top + 8}" fill="#5f7488" font-size="8">+${bound.toFixed(1)}</text>`;
+        const marks = [0, Math.floor((times.length - 1) / 2), times.length - 1]
+          .filter((position, index, list) => list.indexOf(position) === index)
+          .map((position) => `<text x="${px(position)}" y="${height - 4}" fill="#5f7488"`
+            + ` font-size="8" text-anchor="${position === 0 ? 'start' : position === times.length - 1 ? 'end' : 'middle'}">`
+            + `${times[position]}</text>`).join('');
+        document.getElementById('traj').innerHTML =
+          `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">`
+          + `${zero}${paths}${marks}</svg>`;
+        document.getElementById('traj-legend').innerHTML = flow.lines.map((line, index) => (
+          `<span><i style="background:${colors[index % colors.length]}"></i>`
+          + `${line.name}${line.parent ? ` · ${line.parent}` : ''}</span>`)).join('');
+        document.getElementById('traj-meta').textContent =
+          `${times[0] || ''} ~ ${times[times.length - 1] || ''}`;
+      }
+
       function renderList(target, rows, tone) {
         const box = document.getElementById(target);
         const key = target;
         const total = rows.length;
-        const shown = state.expanded[key] ? rows : rows.slice(0, limit);
         document.getElementById(tone === 'up' ? 'in-meta' : 'out-meta').textContent =
           total ? `${total} 个` : '';
         if (!rows.length) {
           box.innerHTML = '<div class="empty">暂无</div>';
           return;
         }
+        const sorted = rows.slice().sort((a, b) => (state.sort === 'dshare'
+          ? (tone === 'up' ? b.dshare - a.dshare : a.dshare - b.dshare)
+          : (tone === 'up' ? metricOf(b) - metricOf(a) : metricOf(a) - metricOf(b))));
+        const shown = state.expanded[key] ? sorted : sorted.slice(0, limit);
         const max = Math.max(...rows.map((row) => Math.abs(row.dshare || 0)), 0.01);
         box.innerHTML = shown.map((row) => {
           const width = Math.min(100, Math.abs(row.dshare || 0) / max * 100);
           const color = tone === 'up' ? '#f4687a' : '#3fc39b';
           const strength = row.strength === null || row.strength === undefined
             ? '—' : `${signed(row.strength, 2)}%`;
+          const ret = typeof row.ret === 'number' ? row.ret : null;
+          const retText = ret === null ? '—' : `${signed(ret, 2)}%`;
+          const retClass = ret === null ? '' : ret >= 0 ? 'up' : 'down';
+          const upText = typeof row.up_ratio === 'number' ? ` · 上涨 ${Math.round(row.up_ratio)}%` : '';
+          const trend = (row.trend || []).map((value) => (
+            typeof value === 'number' ? signed(value, 2) : '—')).join(' → ') || '—';
           return `<div class="row">
             <i class="bar" style="width:${width}%;background:${color}"></i>
             <div class="nm"><b>${row.name}${row.parent ? ` <em>${row.parent}</em>` : ''}</b>
-              <em>增量 ${signed(row.delta, 1)} 亿 · 强度 ${strength} · 份额 ${fmt(row.share, 2)}%</em></div>
+              <em>赚钱效应 <span class="${retClass}">${retText}</span>${upText} · 增量 ${signed(row.delta, 1)} 亿</em>
+              <em>近3日 ${trend} · 强度 ${strength}</em></div>
             <div class="val"><b class="${tone}">${signed(row.dshare, 2)}pp</b>
               <i>昨日全天 ${fmt(row.prev_share, 2)}%</i></div>
           </div>`;
@@ -140,8 +228,9 @@
           + `<span style="flex:1 0 100%;color:#5b6c80">昨日全天 ${fmt(market.prev, 0)} 亿 · `
           + `板块合计 ${fmt(groupTotal, 0)} 亿 · 份额按板块合计归一</span>`;
         const rows = rowsAll.filter((row) => typeof row.dshare === 'number');
-        renderList('inflow', rows.filter((row) => row.dshare > 0).sort((a, b) => b.dshare - a.dshare), 'up');
-        renderList('outflow', rows.filter((row) => row.dshare < 0).sort((a, b) => a.dshare - b.dshare), 'down');
+        renderFlow(data);
+        renderList('inflow', rows.filter((row) => row.dshare > 0), 'up');
+        renderList('outflow', rows.filter((row) => row.dshare < 0), 'down');
       }
 
       async function load() {
@@ -174,6 +263,17 @@
           document.getElementById('inflow').innerHTML = '<div class="empty">加载中…</div>';
           document.getElementById('outflow').innerHTML = '<div class="empty">加载中…</div>';
           load();
+        });
+      });
+
+      document.querySelectorAll('#sorts button').forEach((button) => {
+        button.addEventListener('click', () => {
+          if (state.sort === button.dataset.sort) return;
+          state.sort = button.dataset.sort;
+          document.querySelectorAll('#sorts button').forEach((item) => {
+            item.classList.toggle('on', item === button);
+          });
+          paint();
         });
       });
 
