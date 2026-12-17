@@ -159,7 +159,7 @@ function ownTurnoverValue(quote) {
   if (!quote) return null;
   const raw = quote.turnover_ratio;
   if (quote.turnover_own) return raw;
-  const shares = window.__FF_SHARES;
+  const shares = window.FREE_FLOAT_SHARES || window.__FF_SHARES;
   const free = shares && quote.code ? shares[quote.code] : null;
   const floatShares = quote.float_mv > 0 && quote.last_px > 0
     ? quote.float_mv * 1e8 / quote.last_px : null;
@@ -171,7 +171,7 @@ function ownTurnoverValue(quote) {
 async function hydrateOwnTurnover(container, quotes) {
   const cards = Array.from((container || document).querySelectorAll('.stock-card'));
   if (!cards.length) return;
-  let shares = window.__FF_SHARES || null;
+  let shares = window.FREE_FLOAT_SHARES || window.__FF_SHARES || null;
   if (!shares && typeof loadFreeFloatShares === 'function') {
     try {
       shares = await loadFreeFloatShares();

@@ -29,6 +29,12 @@ const FREE_FLOAT_CACHE_KEY = 'ff_shares_v1';
 let freeFloatCache = null;
 
 async function loadFreeFloatShares() {
+  // 页面内置的股本表优先（同源同步加载，不受 OSS/CORS/超时影响）
+  if (window.FREE_FLOAT_SHARES && !freeFloatCache) {
+    freeFloatCache = { asof: window.FREE_FLOAT_ASOF || '', shares: window.FREE_FLOAT_SHARES, at: Date.now() };
+    refreshFreeFloatShares().catch(() => {});
+    return freeFloatCache.shares;
+  }
   if (freeFloatCache && Date.now() - freeFloatCache.at < 3600e3) return freeFloatCache.shares;
   try {
     const raw = localStorage.getItem(FREE_FLOAT_CACHE_KEY);
@@ -51,7 +57,7 @@ async function loadFreeFloatShares() {
 async function refreshFreeFloatShares() {
   const options = { cache: 'no-cache' };
   if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
-    options.signal = AbortSignal.timeout(4000);   // 股本表拉取超时就回退官方换手率，不阻塞行情
+    options.signal = AbortSignal.timeout(8000);   // 股本表拉取超时就回退官方换手率，不阻塞行情
   }
   const resp = await fetch(FREE_FLOAT_URL + '?t=' + Date.now(), options);
   if (!resp.ok) throw new Error('HTTP ' + resp.status);
