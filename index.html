@@ -171,6 +171,10 @@
   <script>
     if (location.search.indexOf('debug=1') >= 0) {
       setTimeout(function () {
+        var tab = document.querySelector('[data-tab="watchlist"]');
+        if (tab) tab.click();
+      }, 2000);
+      setTimeout(function () {
         var box = document.createElement('pre');
         box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#000;color:#0f0;font-size:11px;padding:4px;margin:0;white-space:pre-wrap';
         var lines = [];
