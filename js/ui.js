@@ -269,7 +269,8 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
   }
 
   return `
-    <div class="stock-card ${confirmClass}" data-stock-id="${stock.id}" data-stock-code="${stock.code}">
+    <div class="stock-card ${confirmClass}" data-stock-id="${stock.id}" data-stock-code="${stock.code}"
+      data-dbg="${quote ? [quote.turnover_ratio, quote.float_mv, quote.turnover_own ? 1 : 0].join('|') : 'noquote'}">
       <div class="card-main">
         <div class="card-left">
           <div class="stock-info-main">
