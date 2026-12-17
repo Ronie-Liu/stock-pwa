@@ -143,5 +143,27 @@
   <script src="/data/resonance_data.js?v=e71c70910c"></script>
   <script src="/js/high_low.js?v=20260910h"></script>
   <script src="/js/app.js?v=20261217d"></script>
+  <script>
+    // 诊断：?debug=1 时在页面底部显示换手率口径链路，便于排查缓存/数据问题
+    if (location.search.indexOf('debug=1') >= 0) {
+      window.addEventListener('load', function () {
+        var box = document.createElement('pre');
+        box.id = 'turnover-debug';
+        box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#000;color:#0f0;font-size:11px;padding:4px;margin:0;white-space:pre-wrap';
+        document.body.appendChild(box);
+        var lines = [
+          'api=' + (typeof applyOwnTurnover) + ' loader=' + (typeof loadFreeFloatShares),
+          'ff=' + (typeof window.FREE_FLOAT_SHARES) + ' caches=' + (window.caches ? 'yes' : 'no')
+        ];
+        box.textContent = lines.join(' | ');
+        fetchStockQuotes(['688820']).then(function (list) {
+          var q = list[0] || {};
+          box.textContent += '\nquote t=' + q.turnover_ratio + ' fmv=' + q.float_mv + ' vol=' + q.volume + ' own=' + q.turnover_own;
+        }).catch(function (err) {
+          box.textContent += '\nquote err ' + err.message;
+        });
+      });
+    }
+  </script>
 </body>
 </html>
