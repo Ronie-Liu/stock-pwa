@@ -159,6 +159,16 @@
         fetchStockQuotes(['688820']).then(function (list) {
           var q = list[0] || {};
           box.textContent += '\nquote t=' + q.turnover_ratio + ' fmv=' + q.float_mv + ' vol=' + q.volume + ' own=' + q.turnover_own;
+          try {
+            var wq = (typeof watchlistQuotes !== 'undefined' ? watchlistQuotes : []).map(function (item) {
+              return item.code + ':' + item.turnover_ratio;
+            }).join(',');
+            box.textContent += '\nwatchlistQuotes=' + (wq || 'empty');
+          } catch (e1) {
+            box.textContent += '\nwatchlistQuotes err ' + e1.message;
+          }
+          var card = document.querySelector('.stock-card');
+          box.textContent += '\ncard=' + (card ? card.innerText.replace(/\s+/g, ' ').slice(0, 200) : 'none');
         }).catch(function (err) {
           box.textContent += '\nquote err ' + err.message;
         });
