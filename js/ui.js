@@ -153,10 +153,49 @@ function excessOf(quote) {
   return { value: quote.px_change_rate - bench.pct, name: bench.name, pct: bench.pct, kind: bench.kind };
 }
 
+/* 换手率统一走自有口径：官方换手（按流通股）× 流通股 ÷ 自由流通股。
+   行情层已换算时带 turnover_own 标记，这里不重复换算。 */
+function ownTurnoverValue(quote) {
+  if (!quote) return null;
+  const raw = quote.turnover_ratio;
+  if (quote.turnover_own) return raw;
+  const shares = window.__FF_SHARES;
+  const free = shares && quote.code ? shares[quote.code] : null;
+  const floatShares = quote.float_mv > 0 && quote.last_px > 0
+    ? quote.float_mv * 1e8 / quote.last_px : null;
+  if (!(raw > 0) || !free || !floatShares) return raw;
+  return Math.round(raw * floatShares / free * 100) / 100;
+}
+
+/* 股本表异步就绪后回填卡片换手率，避免首屏拿到官方值。 */
+async function hydrateOwnTurnover(container, quotes) {
+  const cards = Array.from((container || document).querySelectorAll('.stock-card'));
+  if (!cards.length) return;
+  let shares = window.__FF_SHARES || null;
+  if (!shares && typeof loadFreeFloatShares === 'function') {
+    try {
+      shares = await loadFreeFloatShares();
+      window.__FF_SHARES = shares;
+    } catch (error) {
+      shares = null;
+    }
+  }
+  if (!shares) return;
+  const quoteMap = new Map((quotes || []).map((q) => [q.code, q]));
+  cards.forEach((card) => {
+    const quote = quoteMap.get(card.dataset.stockCode);
+    const el = card.querySelector('.turnover-value');
+    if (!quote || !el) return;
+    const value = ownTurnoverValue(quote);
+    if (value == null) return;
+    el.textContent = value.toFixed(2) + '%';
+  });
+}
+
 function renderStockCard(stock, quote, index, total, isHoldings) {
   let price = quote?.last_px;
   let changeRate = quote?.px_change_rate;
-  let turnover = quote?.turnover_ratio;
+  let turnover = ownTurnoverValue(quote);
   let changeClass = 'zero';
   let changeColor = '';
 
@@ -202,7 +241,7 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
         </div>
         <div class="data-col">
           <span class="data-label">换手率</span>
-          <span class="data-value bold">${turnover != null ? turnover.toFixed(2) + '%' : '--'}</span>
+          <span class="data-value bold turnover-value">${turnover != null ? turnover.toFixed(2) + '%' : '--'}</span>
         </div>
       </div>
     `;
@@ -219,7 +258,7 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
         </div>
         <div class="data-col">
           <span class="data-label">换手率</span>
-          <span class="data-value bold">${turnover != null ? turnover.toFixed(2) + '%' : '--'}</span>
+          <span class="data-value bold turnover-value">${turnover != null ? turnover.toFixed(2) + '%' : '--'}</span>
         </div>
         <div class="data-col">
           <span class="data-label">买入价</span>

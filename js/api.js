@@ -73,6 +73,7 @@ function applyOwnTurnover(quotes, shares) {
       ? quote.float_mv * 1e8 / quote.last_px : null;
     if (quote.error || !free || !floatShares || !(quote.turnover_ratio > 0)) return;
     quote.turnover_ratio = Math.round(quote.turnover_ratio * floatShares / free * 100) / 100;
+    quote.turnover_own = true;
   });
   return quotes;
 }

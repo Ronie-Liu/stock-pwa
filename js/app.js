@@ -153,6 +153,7 @@ function rerenderHoldingsWithBench() {
   bindCardEvents(container, true);
   if (typeof hydrateRangeMax === 'function') hydrateRangeMax(container, holdingsQuotes);
   if (typeof hydrateVolumeRatio === 'function') hydrateVolumeRatio(container, holdingsQuotes);
+  if (typeof hydrateOwnTurnover === 'function') hydrateOwnTurnover(container, holdingsQuotes);
 }
 
 
@@ -388,6 +389,7 @@ async function refreshWatchlistQuotes() {
   // 补算近 5/10/20 日最大涨幅 + 实时量比
   if (typeof hydrateRangeMax === 'function') hydrateRangeMax(listContainer, watchlistQuotes);
   if (typeof hydrateVolumeRatio === 'function') hydrateVolumeRatio(listContainer, watchlistQuotes);
+  if (typeof hydrateOwnTurnover === 'function') hydrateOwnTurnover(listContainer, watchlistQuotes);
 }
 
 function sortWatchlistStocks(stocks, quotes) {
@@ -496,6 +498,7 @@ async function refreshHoldingsQuotes() {
   // 补算近 5/10/20 日最大涨幅 + 实时量比
   if (typeof hydrateRangeMax === 'function') hydrateRangeMax(listContainer, holdingsQuotes);
   if (typeof hydrateVolumeRatio === 'function') hydrateVolumeRatio(listContainer, holdingsQuotes);
+  if (typeof hydrateOwnTurnover === 'function') hydrateOwnTurnover(listContainer, holdingsQuotes);
 }
 
 function sortHoldingsStocks(stocks, quotes) {

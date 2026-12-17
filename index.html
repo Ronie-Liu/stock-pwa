@@ -155,9 +155,9 @@
   <script src="/js/tags.js?v=20261208b"></script>
   <script src="/js/stock_lookup.js?v=20260919b"></script>
   <script src="/js/db.js?v=20260906r"></script>
-  <script src="/js/api.js?v=20261217e"></script>
+  <script src="/js/api.js?v=20261217f"></script>
   <script src="/js/analysis.js?v=20260906n"></script>
-  <script src="/js/ui.js?v=20261211c"></script>
+  <script src="/js/ui.js?v=20261217f"></script>
   <script src="/js/charts.js?v=20260906n"></script>
   <script src="/js/market.js?v=20260906n"></script>
   <script src="/js/third_board.js?v=20260906n"></script>
@@ -167,32 +167,6 @@
   <script src="/data/high_low_data.js?v=8ecc8bb3bc"></script>
   <script src="/data/resonance_data.js?v=e71c70910c"></script>
   <script src="/js/high_low.js?v=20260910h"></script>
-  <script src="/js/app.js?v=20261217e"></script>
-  <script>
-    if (location.search.indexOf('debug=1') >= 0) {
-      setTimeout(function () {
-        var tab = document.querySelector('[data-tab="watchlist"]');
-        if (tab) tab.click();
-      }, 2000);
-      setTimeout(function () {
-        var box = document.createElement('pre');
-        box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#000;color:#0f0;font-size:11px;padding:4px;margin:0;white-space:pre-wrap';
-        var lines = [];
-        var tag = document.querySelector('script[src*="api.js"]');
-        lines.push('apisrc=' + (tag ? tag.getAttribute('src') : 'none') + ' own=' + (typeof applyOwnTurnover));
-        try {
-          lines.push('wq=' + (typeof watchlistQuotes !== 'undefined' ? watchlistQuotes : []).map(function (q) {
-            return q.code + ':' + q.turnover_ratio + ':' + (q.float_mv || '');
-          }).join(','));
-        } catch (e) {
-          lines.push('wq err ' + e.message);
-        }
-        var card = document.querySelector('.stock-card');
-        lines.push('card=' + (card ? card.innerText.replace(/\s+/g, ' ').slice(0, 120) : 'none'));
-        box.textContent = lines.join('\n');
-        document.body.appendChild(box);
-      }, 8000);
-    }
-  </script>
+  <script src="/js/app.js?v=20261217f"></script>
 </body>
 </html>
