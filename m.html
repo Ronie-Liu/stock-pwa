@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>正在更新…</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0a0f16; color: #9fb0c0;
+      font: 15px/1.7 -apple-system, "PingFang SC", sans-serif; display: flex;
+      align-items: center; justify-content: center; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="tip">正在清理旧缓存并载入最新版本…</div>
+  <script>
+    // 更新入口：清掉旧缓存与旧 Service Worker 后跳回主页面，用于手机端强制同步最新代码
+    (async function () {
+      var tip = document.getElementById('tip');
+      try {
+        if (window.caches) {
+          var keys = await caches.keys();
+          await Promise.all(keys.map(function (key) { return caches.delete(key); }));
+        }
+      } catch (e) { /* 忽略 */ }
+      try {
+        if (navigator.serviceWorker) {
+          var regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+        }
+      } catch (e) { /* 忽略 */ }
+      tip.textContent = '已清理完成，正在进入…';
+      location.replace('/index.html?v=20261217x');
+    })();
+  </script>
+</body>
+</html>

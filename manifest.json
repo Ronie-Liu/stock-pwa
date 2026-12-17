@@ -2,7 +2,7 @@
   "name": "自选股价格监控",
   "short_name": "股票监控",
   "description": "A股自选股/持仓股实时价格监控与推送提醒",
-  "start_url": "/?v=20261217x",
+  "start_url": "/index.html?v=20261217x",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#121212",
