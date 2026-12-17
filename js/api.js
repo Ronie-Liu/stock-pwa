@@ -64,9 +64,11 @@ function applyOwnTurnover(quotes, shares) {
   if (!shares) return quotes;
   quotes.forEach((quote) => {
     const free = shares[quote.code];
-    if (quote.error || !free || !(quote.volume > 0)) return;
-    const pct = quote.volume * 10000 / free;   // 手 → 股，再折成百分比
-    quote.turnover_ratio = Math.round(pct * 100) / 100;
+    // 流通股 = 流通市值(亿元) / 现价；腾讯换手率按流通股算，按 流通股/自由流通股 折算
+    const floatShares = quote.float_mv > 0 && quote.last_px > 0
+      ? quote.float_mv * 1e8 / quote.last_px : null;
+    if (quote.error || !free || !floatShares || !(quote.turnover_ratio > 0)) return;
+    quote.turnover_ratio = Math.round(quote.turnover_ratio * floatShares / free * 100) / 100;
   });
   return quotes;
 }
@@ -151,6 +153,8 @@ function parseTencentQuotes(text, codes) {
     let low = parseFloat(fields[34]);
     let open = parseFloat(fields[5]);
     let volume = parseFloat(fields[6]);
+    // [44]=流通市值（亿元）[45]=总市值（亿元），换手率换算要用流通股本
+    let floatMv = parseFloat(fields[44]);
     // [30]=行情时间（如 20261208153003），用于判断行情是否为当日
     let tradeTime = String(fields[30] || '').trim();
 
@@ -165,6 +169,7 @@ function parseTencentQuotes(text, codes) {
       low: low,
       open: open,
       volume: volume,
+      float_mv: isFinite(floatMv) ? floatMv : null,
       trade_date: /^\d{8}/.test(tradeTime) ? tradeTime.slice(0, 8) : null,
       trade_time: tradeTime || null,
       error: null
