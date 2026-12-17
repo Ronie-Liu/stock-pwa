@@ -97,7 +97,7 @@
     const SRC = IS_LOCAL ? 'http://127.0.0.1:8765/api/v1/boardcycle/daily' : OSS + 'boardcycle.json';
     if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');
 
-    const KINDS = [['wide', '宽基'], ['theme', '主题'], ['segment', '细分'], ['l2', '二级行业'], ['l3', '三级行业']];
+    const KINDS = [['wide', '宽基'], ['theme', '主题'], ['segment', '叙事'], ['subseg', '支线'], ['l2', '二级行业'], ['l3', '三级行业']];
     const COLORS = {
       position: { '高位': '#ef6b78', '中高位': '#e3a25c', '中位': '#8ba0b6', '中低位': '#5fb98f', '低位': '#3fc39b' },
       trend: { '主升': '#ef6b78', '启动': '#e3a25c', '反弹': '#6ba6f2', '震荡': '#8ba0b6', '下跌': '#5fb98f', '恐慌': '#3f9c7a' },

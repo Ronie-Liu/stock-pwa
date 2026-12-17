@@ -181,9 +181,10 @@
       <div class="rot-head">
         <div class="subtabs" id="rot-levels">
           <button type="button" class="subtab active" data-level="theme">主题</button>
-          <button type="button" class="subtab" data-level="segment">细分</button>
+          <button type="button" class="subtab" data-level="segment">叙事</button>
+          <button type="button" class="subtab" data-level="subseg">支线</button>
         </div>
-        <select class="rot-select" id="rot-theme" aria-label="选择主题" hidden></select>
+        <select class="rot-select" id="rot-theme" aria-label="选择上层分组" hidden></select>
         <div class="subtabs" id="rot-buckets">
           <button type="button" class="subtab active" data-bucket="30m">30分钟</button>
           <button type="button" class="subtab" data-bucket="1d">日线</button>
@@ -618,7 +619,7 @@
 
   function rotRows() {
     const rows = (rotState.payload && rotState.payload.rows) || [];
-    if (rotState.level === 'segment' && rotState.parent) {
+    if ((rotState.level === 'segment' || rotState.level === 'subseg') && rotState.parent) {
       return rows.filter((row) => row.parent === rotState.parent);
     }
     return rows;
@@ -762,7 +763,7 @@
     const times = payload.times || [];
     const axis = rotAxis(payload);
     const select = document.getElementById('rot-theme');
-    if (payload.level === 'segment') {
+    if (payload.level === 'segment' || payload.level === 'subseg') {
       const themes = payload.themes || [];
       if (!themes.some((item) => item.name === rotState.parent)) {
         rotState.parent = (payload.rows[0] && payload.rows[0].parent)
@@ -778,8 +779,8 @@
     const rows = rotRows();
     const last = times.length ? times[times.length - 1] : '';
     document.getElementById('rot-heat-title').textContent =
-      payload.level === 'segment' && rotState.parent
-        ? `细分 · ${rotState.parent} · 多空净强度` : `${payload.label} · 多空净强度`;
+      (payload.level === 'segment' || payload.level === 'subseg') && rotState.parent
+        ? `${payload.label} · ${rotState.parent} · 多空净强度` : `${payload.label} · 多空净强度`;
     document.getElementById('rot-meta').textContent = times.length
       ? `${payload.start || ''} ~ ${last.slice(0, 10)} · ${times.length} 个时点 · ${rows.length} 个${payload.label}`
       : '暂无数据';
