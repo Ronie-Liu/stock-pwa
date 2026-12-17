@@ -113,6 +113,8 @@
   <div class="note">
     份额 = 对象成交额 ÷ 同口径合计；Δ份额 = 今日此刻累计份额 − 昨日全天收盘份额（pp）；
     增量 = 今日此刻累计成交额 − 昨日同一时刻，强度 = 增量 ÷ 自由流通市值（剔除前五大股东）；
+    前4日 = 前 4 个交易日的日份额变化（pp），4日累计 = 前 4 日成交额增量合计（亿元），
+    累计强度 = 4日累计增量 ÷ 自由流通市值；
     全市场成交额取同花顺全A（883957）。盘中每 5 分钟更新一次。
   </div>
   <div class="sheet" id="sheet" hidden>
@@ -142,13 +144,9 @@
         ? '—' : (value > 0 ? '+' : '') + Number(value).toFixed(digits);
       const limit = 10;
 
-      function trendSum(row) {
-        return (row.trend || []).reduce((sum, value) => sum + (typeof value === 'number' ? value : 0), 0);
-      }
-
       function metricOf(row) {
         if (state.sort === 'ret') return typeof row.ret === 'number' ? row.ret : -999;
-        if (state.sort === 'trend4') return trendSum(row);
+        if (state.sort === 'trend4') return typeof row.cum_delta === 'number' ? row.cum_delta : -999;
         return row.dshare;
       }
 
@@ -218,6 +216,8 @@
           const color = tone === 'up' ? '#f4687a' : '#3fc39b';
           const strength = row.strength === null || row.strength === undefined
             ? '—' : `${signed(row.strength, 2)}%`;
+          const cumStrength = row.cum_strength === null || row.cum_strength === undefined
+            ? '—' : `${signed(row.cum_strength, 2)}%`;
           const ret = typeof row.ret === 'number' ? row.ret : null;
           const retText = ret === null ? '—' : `${signed(ret, 2)}%`;
           const retClass = ret === null ? '' : ret >= 0 ? 'up' : 'down';
@@ -227,8 +227,8 @@
           return `<div class="row" data-key="${encodeURIComponent(`${row.name}|${row.parent}`)}">
             <i class="bar" style="width:${width}%;background:${color}"></i>
             <div class="nm"><b>${row.name}${row.parent ? ` <em>${row.parent}</em>` : ''}</b>
-              <em>赚钱效应 <span class="${retClass}">${retText}</span>${upText} · 增量 ${signed(row.delta, 1)} 亿</em>
-              <em>前4日 ${trend} · 4日累计 ${signed(trendSum(row), 2)}pp · 强度 ${strength}</em></div>
+              <em>赚钱效应 <span class="${retClass}">${retText}</span>${upText} · 增量 ${signed(row.delta, 1)} 亿 · 强度 ${strength}</em>
+              <em>前4日 ${trend} · 4日累计增量 ${signed(row.cum_delta, 1)} 亿 · 累计强度 ${cumStrength}</em></div>
             <div class="val"><b class="${tone}">${signed(row.dshare, 2)}pp</b>
               <i>昨日全天 ${fmt(row.prev_share, 2)}%</i></div>
           </div>`;
