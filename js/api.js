@@ -8,6 +8,7 @@
 async function fetchStockQuotes(codes) {
   if (!codes || codes.length === 0) return [];
 
+  const sharesPromise = loadFreeFloatShares();
   let BATCH_SIZE = 10;
   let allResults = [];
 
@@ -17,7 +18,57 @@ async function fetchStockQuotes(codes) {
     allResults.push(...batchResults);
   }
 
-  return allResults;
+  return applyOwnTurnover(allResults, await sharesPromise);
+}
+
+// ===== 换手率统一用自有口径：成交量 ÷ 自由流通股（剔除前五大股东）=====
+// 腾讯行情自带的换手率按流通股计算，与站内其它页面口径不一致，这里用
+// OSS 推送的自由流通股本重算，取不到股本时回退接口原值。
+const FREE_FLOAT_URL = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/free_float.json';
+const FREE_FLOAT_CACHE_KEY = 'ff_shares_v1';
+let freeFloatCache = null;
+
+async function loadFreeFloatShares() {
+  if (freeFloatCache && Date.now() - freeFloatCache.at < 3600e3) return freeFloatCache.shares;
+  try {
+    const raw = localStorage.getItem(FREE_FLOAT_CACHE_KEY);
+    if (raw) {
+      const hit = JSON.parse(raw);
+      if (hit && hit.shares && Date.now() - (hit.at || 0) < 6 * 3600e3) {
+        freeFloatCache = hit;
+        refreshFreeFloatShares().catch(() => {});
+        return hit.shares;
+      }
+    }
+  } catch (e) { /* 缓存不可用则直接拉取 */ }
+  try {
+    return await refreshFreeFloatShares();
+  } catch (e) {
+    return null;
+  }
+}
+
+async function refreshFreeFloatShares() {
+  const resp = await fetch(FREE_FLOAT_URL + '?t=' + Date.now(), { cache: 'no-cache' });
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  const data = await resp.json();
+  const shares = data && data.shares ? data.shares : data;
+  freeFloatCache = { asof: (data && data.asof) || '', shares: shares, at: Date.now() };
+  try {
+    localStorage.setItem(FREE_FLOAT_CACHE_KEY, JSON.stringify(freeFloatCache));
+  } catch (e) { /* 本地存储写满时忽略 */ }
+  return shares;
+}
+
+function applyOwnTurnover(quotes, shares) {
+  if (!shares) return quotes;
+  quotes.forEach((quote) => {
+    const free = shares[quote.code];
+    if (quote.error || !free || !(quote.volume > 0)) return;
+    const pct = quote.volume * 10000 / free;   // 手 → 股，再折成百分比
+    quote.turnover_ratio = Math.round(pct * 100) / 100;
+  });
+  return quotes;
 }
 
 async function fetchStockQuotesBatch(codes) {
