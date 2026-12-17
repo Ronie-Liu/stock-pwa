@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#f6f8fb">
 <title>题材曲线</title>
 <style>
@@ -25,13 +25,15 @@ header{position:sticky;top:0;z-index:9;background:rgba(246,248,251,.96);
 main{padding:10px 12px 0}
 .card{background:#fff;border-radius:12px;box-shadow:0 1px 2px rgba(18,38,63,.06);
   margin-bottom:10px;overflow:hidden}
-.chartwrap{position:relative;padding:8px 6px 2px}
+.chartwrap{position:relative;padding:8px 6px 2px;touch-action:pan-y}
 .legend{display:flex;gap:6px;padding:0 8px 2px;flex-wrap:wrap}
 .legend i{font-style:normal;font-size:11px;padding:3px 8px;border-radius:999px;
   background:#eef2f7;color:#5b6b7d;border:1px solid transparent}
 .legend i.on{background:#fff;border-color:currentColor}
 .legend i b{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;
   vertical-align:middle;background:currentColor}
+.legend i.bar b{width:9px;height:9px;border-radius:2px}
+.hint{font-size:10px;color:#93a1b1;padding:0 8px 4px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #eef2f7}
 .stats div{padding:7px 4px;text-align:center;border-right:1px solid #f1f4f8}
 .stats div:last-child{border-right:0}
@@ -53,7 +55,7 @@ li .v small{display:block;font-size:10px;color:#93a1b1}
 .up{color:#d64545}.dn{color:#1c9c6b}.mut{color:#8493a5}
 .tip{position:absolute;pointer-events:none;background:rgba(24,34,48,.92);color:#fff;
   border-radius:8px;padding:6px 8px;font-size:11px;line-height:1.5;white-space:nowrap;
-  transform:translate(-50%,0);opacity:0;transition:opacity .12s}
+  transform:translate(-50%,0);opacity:0;transition:opacity .12s;z-index:3}
 .tip.on{opacity:1}
 .empty{padding:26px 12px;text-align:center;color:#93a1b1;font-size:12px}
 </style>
@@ -71,9 +73,10 @@ li .v small{display:block;font-size:10px;color:#93a1b1}
   <section class="card" id="chartcard" style="display:none">
     <div class="chartwrap" id="chartwrap">
       <div class="legend" id="legend"></div>
-      <svg id="svg" width="100%" height="236"></svg>
+      <svg id="svg" width="100%" height="300"></svg>
       <div class="tip" id="tip"></div>
     </div>
+    <div class="hint">单指滑动看十字线 · 双指缩放 · 双指拖动平移 · 双击复位</div>
     <div class="stats" id="stats"></div>
   </section>
   <section class="card">
@@ -84,16 +87,19 @@ li .v small{display:block;font-size:10px;color:#93a1b1}
 <script>
 const BASE = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/theme_curve_';
 const LS = 'tcc:';
-const COL = {idx:'#2f6fed', share:'#e08a2e', str:'#12a06b'};
+const COL = {idx:'#2f6fed', share:'#e08a2e', str:'#d64545', neg:'#1c9b6a'};
 const state = {ver:'', tree:[], stats:{}, dates:[], view:{theme:'',segment:'',subseg:''},
-                sort:'c20', series:null, shown:{idx:1,share:1,str:1}, levels:{}};
+                sort:'c20', series:null, shown:{idx:1,share:1,str:1}, levels:{},
+                win:null, hover:null, drag:null, pinch:null, geo:null};
 
 function lsGet(k){ try{ const s = localStorage.getItem(LS+k); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(LS+k, JSON.stringify(v)); return true; }catch(e){ return false; } }
 function lsClear(){ try{ Object.keys(localStorage).filter(k=>k.indexOf(LS)===0).forEach(k=>localStorage.removeItem(k)); }catch(e){} }
 function fmt(v,d=2){ return v==null || isNaN(v) ? '—' : (+v).toFixed(d); }
+function fmt3s(v){ return v==null || isNaN(v) ? '—' : (v>0?'+':'') + (+v).toFixed(3); }
 function cls(v){ return v==null ? 'mut' : (v>0 ? 'up' : (v<0 ? 'dn' : 'mut')); }
 function getJSON(url){ return fetch(url+'?t='+Date.now(), {cache:'no-cache'}).then(r=>r.json()); }
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
 
 function keyOf(v){
   if (v.subseg) return 'subseg|'+v.theme+'|'+v.segment+'|'+v.subseg;
@@ -145,7 +151,7 @@ function renderList(){
       <div class="nm">${r.name}${r.n?`<small>${r.n}</small>`:''}</div>
       <div class="v ${cls(s.c20)}">${fmt(s.c20)}<small>20日</small></div>
       <div class="v">${fmt(s.share,2)}<small>份额</small></div>
-      <div class="v">${fmt(s.str,2)}<small>强度</small></div>
+      <div class="v ${cls(s.strd)}">${fmt3s(s.strd)}<small>当日强度</small></div>
     </li>`;
   }).join('');
   ul.querySelectorAll('li').forEach(el=>el.onclick=()=>setView(JSON.parse(el.dataset.to)));
@@ -160,7 +166,8 @@ function renderChips(){
 
 function setView(v){
   state.view = {theme:v.theme||'', segment:v.segment||'', subseg:v.subseg||''};
-  state.series = null; crumb(); renderList();
+  state.series = null; state.win = null; state.hover = null;
+  crumb(); renderList();
   const key = keyOf(state.view);
   if (!key){ document.getElementById('chartcard').style.display='none'; return; }
   loadSeries(level(), key);
@@ -183,7 +190,8 @@ function loadSeries(lv, key){
     const d = state.levels[lv];
     const it = d && d.items ? d.items[key.split('|').slice(1).join('|')] : null;
     if (!it){ return; }
-    state.series = {dates:d.dates, idx:it.idx, shareI:it.shareI, str:it.str, amt:it.amt};
+    state.series = {dates:d.dates, idx:it.idx, share:it.share||[], strd:it.strd||[], amt:it.amt};
+    state.win = null; state.hover = null;
     showChart();
   });
 }
@@ -192,98 +200,266 @@ function showChart(){
   const st = state.stats[keyOf(state.view)]||{};
   document.getElementById('chartcard').style.display = '';
   document.getElementById('stats').innerHTML = [
-    ['当日', st.c1, 2], ['20日', st.c20, 2], ['份额', st.share, 2], ['强度', st.str, 2]
-  ].map(([t,v,d])=>`<div><em>${t}</em><b class="${cls(t==='份额'||t==='强度'?0:v)}">${fmt(v,d)}</b></div>`).join('');
+    ['当日', fmt(st.c1), cls(st.c1)],
+    ['20日', fmt(st.c20), cls(st.c20)],
+    ['份额', fmt(st.share,2)+'%', ''],
+    ['当日强度', fmt3s(st.strd), cls(st.strd)]
+  ].map(([t,v,c])=>`<div><em>${t}</em><b class="${c}">${v}</b></div>`).join('');
   renderLegend(); draw();
 }
 
 function renderLegend(){
   const box = document.getElementById('legend');
-  const defs = [['idx','等权指数',COL.idx],['share','份额指数',COL.share],['str','强度(额/自由流通市值)',COL.str]];
+  const defs = [['idx','等权指数',COL.idx],['share','份额(%)',COL.share],['str','当日强度',COL.str]];
   box.innerHTML = defs.map(([k,t,c])=>
-    `<i class="${state.shown[k]?'on':''}" style="color:${c}" data-k="${k}"><b></b>${t}</i>`).join('');
+    `<i class="${state.shown[k]?'on':''}${k==='str'?' bar':''}" style="color:${c}" data-k="${k}"><b></b>${t}</i>`).join('');
   box.querySelectorAll('i').forEach(el=>el.onclick=()=>{
     state.shown[el.dataset.k] = state.shown[el.dataset.k] ? 0 : 1; renderLegend(); draw();
   });
 }
 
-function path(vals, x0, x1, yMap){
-  let d = '', open = false;
-  vals.forEach((v,i)=>{
-    if (v==null){ open = false; return; }
-    const x = x0 + (x1-x0) * (vals.length<=1?0:i/(vals.length-1));
-    d += (open?'L':'M') + x.toFixed(1) + ' ' + yMap(v).toFixed(1);
-    open = true;
-  });
-  return d;
+function clampWin(){
+  const n = state.series.dates.length;
+  let span = state.win.i1 - state.win.i0;
+  span = clamp(span, 8, Math.max(8, n-1));
+  let i0 = clamp(state.win.i0, 0, Math.max(0, n-1-span));
+  state.win = {i0, i1:i0+span};
 }
 
 function draw(){
   const s = state.series; if (!s) return;
+  const n = s.dates.length;
+  if (!state.win) state.win = {i0:0, i1:Math.max(1, n-1)};
+  clampWin();
+  const {i0, i1} = state.win, span = i1 - i0;
+
   const svg = document.getElementById('svg');
-  const W = Math.max(280, document.getElementById('chartwrap').clientWidth - 12), H = 236;
+  const W = Math.max(280, document.getElementById('chartwrap').clientWidth - 12), H = 300;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  const pl = 34, pr = 36, pt = 10, pb = 20;
-  const L = s.idx.concat(s.shareI).filter(v=>v!=null);
-  const R = s.str.filter(v=>v!=null);
-  let lo = Math.min(...L), hi = Math.max(...L);
-  if (!isFinite(lo) || !isFinite(hi) || lo===hi){ lo = 90; hi = 110; }
-  const padL = (hi-lo)*0.12||1; lo -= padL; hi += padL;
-  let rlo = Math.min(...R), rhi = Math.max(...R);
-  if (!isFinite(rlo) || !isFinite(rhi) || rlo===rhi){ rlo = 0; rhi = 1; }
-  const padR = (rhi-rlo)*0.12||0.2; rlo = Math.max(0, rlo-padR); rhi += padR;
-  const x0 = pl, x1 = W-pr;
-  const yL = v => pt + (H-pt-pb) * (1 - (v-lo)/(hi-lo));
-  const yR = v => pt + (H-pt-pb) * (1 - (v-rlo)/(rhi-rlo));
+  const pl = 34, pr = 42, pt = 10, pb = 18, gap = 16;
+  const mainBot = pt + (H - pt - pb - gap) * 0.63;
+  const subTop = mainBot + gap, subBot = H - pb;
+  const x0 = pl, x1 = W - pr;
+  const xi = i => x0 + (x1 - x0) * (i - i0) / Math.max(1e-6, span);
+
+  const a = clamp(Math.floor(i0), 0, n-1), b = clamp(Math.ceil(i1), 0, n-1);
+  const collect = (arr) => {
+    const out = [];
+    for (let i=a;i<=b;i++){ const v = arr ? arr[i] : null; if (v!=null && isFinite(v)) out.push(v); }
+    return out;
+  };
+  const LV = state.shown.idx ? collect(s.idx) : [];
+  const RV = state.shown.share ? collect(s.share) : [];
+  const SV = state.shown.str ? collect(s.strd) : [];
+
+  let lo = LV.length ? Math.min(...LV) : 90, hi = LV.length ? Math.max(...LV) : 110;
+  if (lo === hi){ lo -= 1; hi += 1; }
+  const padY = (hi-lo)*0.12 || 1; lo -= padY; hi += padY;
+  let rlo = RV.length ? Math.min(...RV) : 0, rhi = RV.length ? Math.max(...RV) : 1;
+  if (rlo === rhi){ rlo *= 0.9; rhi = rhi*1.1 + 0.05; }
+  const padR = (rhi-rlo)*0.14 || 0.1; rlo -= padR; rhi += padR;
+  let slo = SV.length ? Math.min(0, ...SV) : -1, shi = SV.length ? Math.max(0, ...SV) : 1;
+  if (slo === shi){ slo -= 1; shi += 1; }
+  const padS = (shi-slo)*0.14 || 0.2; slo -= padS; shi += padS;
+
+  const yL = v => mainBot - (mainBot-pt) * ((v-lo)/(hi-lo));
+  const yR = v => mainBot - (mainBot-pt) * ((v-rlo)/(rhi-rlo));
+  const yS = v => subBot - (subBot-subTop) * ((v-slo)/(shi-slo));
+
   let g = '';
+  g += `<defs><clipPath id="cpm"><rect x="${x0}" y="${pt}" width="${x1-x0}" height="${mainBot-pt}"/></clipPath>`
+     + `<clipPath id="cps"><rect x="${x0}" y="${subTop}" width="${x1-x0}" height="${subBot-subTop}"/></clipPath></defs>`;
+
+  // 主图网格 + 左右轴刻度
   for (let i=0;i<=3;i++){
-    const y = pt + (H-pt-pb)*i/3;
+    const y = pt + (mainBot-pt)*i/3;
     g += `<line x1="${x0}" y1="${y.toFixed(1)}" x2="${x1}" y2="${y.toFixed(1)}" stroke="#eef2f7"/>`;
-    g += `<text x="${x0-4}" y="${(y+3).toFixed(1)}" font-size="9" fill="#93a1b1" text-anchor="end">${(hi-(hi-lo)*i/3).toFixed(0)}</text>`;
-    g += `<text x="${x1+4}" y="${(y+3).toFixed(1)}" font-size="9" fill="#a8b4c2">${(rhi-(rhi-rlo)*i/3).toFixed(1)}</text>`;
+    const lv = hi-(hi-lo)*i/3, rv = rhi-(rhi-rlo)*i/3;
+    g += `<text x="${x0-4}" y="${(y+3).toFixed(1)}" font-size="9" fill="#93a1b1" text-anchor="end">${(hi-lo)>30?lv.toFixed(0):lv.toFixed(1)}</text>`;
+    g += `<text x="${x1+4}" y="${(y+3).toFixed(1)}" font-size="9" fill="#c99a5f">${rv.toFixed(2)}</text>`;
   }
-  const n = s.dates.length, step = n>1 ? (x1-x0)/(n-1) : 0;
+
+  // 副图：0 轴 + 上下界
+  const y0 = yS(0);
+  g += `<line x1="${x0}" y1="${y0.toFixed(1)}" x2="${x1}" y2="${y0.toFixed(1)}" stroke="#dfe6ee"/>`;
+  g += `<text x="${x0-4}" y="${(subTop+7).toFixed(1)}" font-size="8.5" fill="#b9a2a2" text-anchor="end">${shi.toFixed(2)}</text>`;
+  g += `<text x="${x0-4}" y="${(y0+3).toFixed(1)}" font-size="8.5" fill="#93a1b1" text-anchor="end">0</text>`;
+  g += `<text x="${x0-4}" y="${(subBot-1).toFixed(1)}" font-size="8.5" fill="#a2b9ae" text-anchor="end">${slo.toFixed(2)}</text>`;
+  g += `<text x="${x1+4}" y="${(subTop+7).toFixed(1)}" font-size="8.5" fill="#93a1b1">当日强度</text>`;
+
+  // 时间轴
   const ticks = Math.min(5, n);
   for (let i=0;i<ticks;i++){
-    const k = Math.round((n-1)*i/Math.max(1,ticks-1));
-    g += `<text x="${(x0+step*k).toFixed(1)}" y="${H-6}" font-size="9" fill="#93a1b1" text-anchor="middle">${(s.dates[k]||'').slice(5)}</text>`;
+    const idx = clamp(Math.round(i0 + span*i/Math.max(1,ticks-1)), 0, n-1);
+    g += `<text x="${xi(idx).toFixed(1)}" y="${H-5}" font-size="9" fill="#93a1b1" text-anchor="middle">${(s.dates[idx]||'').slice(5)}</text>`;
   }
-  if (state.shown.idx) g += `<path d="${path(s.idx,x0,x1,yL)}" fill="none" stroke="${COL.idx}" stroke-width="1.6" stroke-linejoin="round"/>`;
-  if (state.shown.share) g += `<path d="${path(s.shareI,x0,x1,yL)}" fill="none" stroke="${COL.share}" stroke-width="1.4" stroke-dasharray="4 3"/>`;
-  if (state.shown.str) g += `<path d="${path(s.str,x0,x1,yR)}" fill="none" stroke="${COL.str}" stroke-width="1.4"/>`;
-  g += `<line id="vline" x1="0" y1="${pt}" x2="0" y2="${H-pb}" stroke="#b9c4d2" stroke-dasharray="3 3" opacity="0"/>`;
+
+  const pathOf = (arr, yMap) => {
+    let d = '', open = false;
+    for (let i=a;i<=b;i++){
+      const v = arr ? arr[i] : null;
+      if (v==null || !isFinite(v)){ open = false; continue; }
+      d += (open?'L':'M') + xi(i).toFixed(1) + ' ' + yMap(v).toFixed(1);
+      open = true;
+    }
+    return d;
+  };
+
+  g += `<g clip-path="url(#cpm)">`;
+  if (state.shown.idx) g += `<path d="${pathOf(s.idx,yL)}" fill="none" stroke="${COL.idx}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  if (state.shown.share) g += `<path d="${pathOf(s.share,yR)}" fill="none" stroke="${COL.share}" stroke-width="1.4" stroke-dasharray="4 3"/>`;
+  g += `</g>`;
+
+  if (state.shown.str){
+    const bw = Math.max(1.2, (x1-x0)/Math.max(1,span)*0.62);
+    g += `<g clip-path="url(#cps)">`;
+    for (let i=a;i<=b;i++){
+      const v = s.strd ? s.strd[i] : null;
+      if (v==null || !isFinite(v) || !v) continue;
+      const yv = yS(v);
+      g += `<rect x="${(xi(i)-bw/2).toFixed(1)}" y="${Math.min(yv,y0).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1,Math.abs(y0-yv)).toFixed(1)}" fill="${v>0?COL.str:COL.neg}"/>`;
+    }
+    g += `</g>`;
+  }
+
+  // 十字线
+  if (state.hover != null && state.hover >= Math.ceil(i0) && state.hover <= Math.floor(i1)){
+    const i = state.hover, xh = xi(i);
+    g += `<line x1="${xh.toFixed(1)}" y1="${pt}" x2="${xh.toFixed(1)}" y2="${subBot}" stroke="#9aa8b8" stroke-dasharray="3 3"/>`;
+    const dot = (v, yMap, c) => (v==null||!isFinite(v)) ? '' :
+      `<circle cx="${xh.toFixed(1)}" cy="${yMap(v).toFixed(1)}" r="2.6" fill="#fff" stroke="${c}" stroke-width="1.6"/>`;
+    if (state.shown.idx) g += dot(s.idx[i], yL, COL.idx);
+    if (state.shown.share) g += dot(s.share[i], yR, COL.share);
+    if (state.shown.str) g += dot(s.strd[i], yS, s.strd[i] < 0 ? COL.neg : COL.str);
+  }
+
   svg.innerHTML = g;
-  state.geo = {x0, x1, step, n, H, pt, pb};
+  state.geo = {x0, x1, i0, i1, span, n, pt, mainBot, subTop, subBot};
 }
 
-function bindTouch(){
+function resetWin(){
+  const n = state.series ? state.series.dates.length : 0;
+  state.win = {i0:0, i1:Math.max(1, n-1)};
+  state.hover = null;
+}
+
+function zoomAt(factor, clientX){
+  if (!state.geo || !state.series) return;
+  const g = state.geo, n = g.n;
   const wrap = document.getElementById('chartwrap');
+  const rect = wrap.getBoundingClientRect();
+  const frac = clamp((clientX - rect.left - 6 - g.x0) / Math.max(1, g.x1-g.x0), 0, 1);
+  const anchor = g.i0 + frac * (g.i1-g.i0);
+  const span = clamp((g.i1-g.i0) / factor, 8, Math.max(8, n-1));
+  state.win = {i0: anchor - frac*span, i1: anchor - frac*span + span};
+  state.hover = null;
+  clampWin(); draw();
+}
+
+function showHover(clientX){
+  const s = state.series, g = state.geo;
+  if (!s || !g) return;
+  const wrap = document.getElementById('chartwrap');
+  const rect = wrap.getBoundingClientRect();
+  const x = clientX - rect.left - 6;
+  let i = Math.round(g.i0 + (x - g.x0) / Math.max(1, g.x1-g.x0) * (g.i1-g.i0));
+  i = clamp(i, Math.ceil(g.i0), Math.floor(g.i1));
+  state.hover = i;
+  draw();
   const tip = document.getElementById('tip');
-  const move = (ev)=>{
-    const s = state.series, geo = state.geo;
-    if (!s || !geo) return;
-    const r = wrap.getBoundingClientRect();
-    const x = (ev.touches?ev.touches[0].clientX:ev.clientX) - r.left - 6;
-    let i = Math.round((x - geo.x0)/(geo.step||1));
-    i = Math.max(0, Math.min(geo.n-1, i));
-    const vl = document.getElementById('vline');
-    if (vl){ vl.setAttribute('x1',(geo.x0+geo.step*i).toFixed(1)); vl.setAttribute('x2',(geo.x0+geo.step*i).toFixed(1)); vl.setAttribute('opacity','.8'); }
-    tip.innerHTML = `${s.dates[i]}<br>等权 ${fmt(s.idx[i])}　份额 ${fmt(s.shareI[i])}<br>强度 ${fmt(s.str[i],3)}　额 ${fmt(s.amt[i],1)}亿`;
-    tip.style.left = Math.max(60, Math.min(r.width-60, geo.x0+geo.step*i+6)) + 'px';
-    tip.style.top = '34px';
-    tip.classList.add('on');
-  };
-  const end = ()=>{ tip.classList.remove('on'); const vl = document.getElementById('vline'); if (vl) vl.setAttribute('opacity','0'); };
-  wrap.addEventListener('touchstart', move, {passive:true});
-  wrap.addEventListener('touchmove', move, {passive:true});
-  wrap.addEventListener('touchend', end);
-  wrap.addEventListener('mousemove', move);
-  wrap.addEventListener('mouseleave', end);
+  tip.innerHTML = `${s.dates[i]}<br>等权 ${fmt(s.idx[i])}　份额 ${fmt(s.share[i],2)}%<br>`
+    + `当日强度 ${fmt3s(s.strd[i])}　额 ${fmt(s.amt[i],1)}亿`;
+  tip.style.left = clamp(x + 8, 64, Math.max(64, wrap.clientWidth - 64)) + 'px';
+  tip.style.top = '34px';
+  tip.classList.add('on');
+}
+
+function hideHover(){
+  state.hover = null;
+  document.getElementById('tip').classList.remove('on');
+  if (state.series) draw();
+}
+
+function bindChart(){
+  const wrap = document.getElementById('chartwrap');
+  const rectOf = () => wrap.getBoundingClientRect();
+  let lastTap = 0;
+
+  // 鼠标：滚轮缩放 / 拖动平移 / 悬停十字线 / 双击复位
+  wrap.addEventListener('wheel', (e)=>{
+    e.preventDefault();
+    zoomAt(e.deltaY < 0 ? 1.18 : 1/1.18, e.clientX);
+  }, {passive:false});
+  wrap.addEventListener('mousedown', (e)=>{
+    if (!state.geo) return;
+    state.drag = {x:e.clientX, win:{i0:state.geo.i0, i1:state.geo.i1}};
+    document.getElementById('tip').classList.remove('on');
+  });
+  window.addEventListener('mousemove', (e)=>{
+    if (state.drag && state.geo){
+      const dx = e.clientX - state.drag.x;
+      const span0 = state.drag.win.i1 - state.drag.win.i0;
+      const shift = -dx / Math.max(1, state.geo.x1-state.geo.x0) * span0;
+      state.win = {i0:state.drag.win.i0 + shift, i1:state.drag.win.i1 + shift};
+      state.hover = null;
+      clampWin(); draw();
+      return;
+    }
+    if (rectOf().left <= e.clientX && e.clientX <= rectOf().right
+        && rectOf().top <= e.clientY && e.clientY <= rectOf().bottom) showHover(e.clientX);
+  });
+  window.addEventListener('mouseup', ()=>{ state.drag = null; });
+  wrap.addEventListener('mouseleave', ()=>{ if (!state.drag) hideHover(); });
+  wrap.addEventListener('dblclick', ()=>{ resetWin(); draw(); });
+
+  // 触屏：单指十字线 / 双指缩放与平移 / 双击复位
+  wrap.addEventListener('touchstart', (e)=>{
+    if (!state.geo) return;
+    if (e.touches.length >= 2){
+      const r = rectOf();
+      const mid = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+                           e.touches[0].clientY - e.touches[1].clientY) || 1;
+      const frac = clamp((mid - r.left - 6 - state.geo.x0) / Math.max(1, state.geo.x1-state.geo.x0), 0, 1);
+      state.pinch = {d, win:{i0:state.geo.i0, i1:state.geo.i1},
+                     anchor: state.geo.i0 + frac * (state.geo.i1-state.geo.i0)};
+      hideHover();
+    } else if (e.touches.length === 1){
+      showHover(e.touches[0].clientX);
+    }
+  }, {passive:true});
+
+  wrap.addEventListener('touchmove', (e)=>{
+    if (e.touches.length >= 2 && state.pinch && state.geo){
+      e.preventDefault();
+      const p = state.pinch, g = state.geo, r = rectOf();
+      const mid = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+                           e.touches[0].clientY - e.touches[1].clientY) || 1;
+      const frac = clamp((mid - r.left - 6 - g.x0) / Math.max(1, g.x1-g.x0), 0, 1);
+      const span = clamp((p.win.i1-p.win.i0) * (p.d/d), 8, Math.max(8, g.n-1));
+      const i0 = p.anchor - frac*span;
+      state.win = {i0, i1:i0+span};
+      state.hover = null;
+      clampWin(); draw();
+    } else if (e.touches.length === 1 && !state.pinch){
+      showHover(e.touches[0].clientX);
+    }
+  }, {passive:false});
+
+  wrap.addEventListener('touchend', (e)=>{
+    if (e.touches.length > 0) return;
+    state.pinch = null;
+    hideHover();
+    const now = Date.now();
+    if (now - lastTap < 300){ resetWin(); draw(); }
+    lastTap = now;
+  });
 }
 
 function boot(d){
   state.ver = d.ver; state.tree = d.tree; state.stats = d.stats; state.dates = d.dates;
-  state.levels = {};
+  state.levels = {}; state.win = null; state.hover = null;
   document.getElementById('verline').innerHTML =
     `${d.dates[0]} ~ ${d.dates[d.dates.length-1]}<br>数据版本 ${String(d.ver).slice(-10)}`;
   state.view = {theme:'',segment:'',subseg:''};
@@ -308,7 +484,7 @@ function load(force){
 document.getElementById('reload').onclick = ()=>{ lsClear(); load(true); };
 document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) load(false); });
 window.addEventListener('resize', ()=>{ if (state.series) draw(); });
-bindTouch();
+bindChart();
 load(false);
 </script>
 </body>
