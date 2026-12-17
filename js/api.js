@@ -73,7 +73,8 @@ async function refreshFreeFloatShares() {
 function applyOwnTurnover(quotes, shares) {
   if (!shares) return quotes;
   quotes.forEach((quote) => {
-    const free = shares[quote.code];
+    const digits = String(quote.code || '').match(/\d{6}/);
+    const free = digits && shares ? shares[digits[0]] : null;
     // 流通股 = 流通市值(亿元) / 现价；腾讯换手率按流通股算，按 流通股/自由流通股 折算
     const floatShares = quote.float_mv > 0 && quote.last_px > 0
       ? quote.float_mv * 1e8 / quote.last_px : null;

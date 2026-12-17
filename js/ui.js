@@ -160,7 +160,9 @@ function ownTurnoverValue(quote) {
   const raw = quote.turnover_ratio;
   if (quote.turnover_own) return raw;
   const shares = window.FREE_FLOAT_SHARES || window.__FF_SHARES;
-  const free = shares && quote.code ? shares[quote.code] : null;
+  // 自选股里可能存的是 sh600519 这类带前缀的代码，取 6 位数字再查股本
+  const digits = String(quote.code || '').match(/\d{6}/);
+  const free = shares && digits ? shares[digits[0]] : null;
   const floatShares = quote.float_mv > 0 && quote.last_px > 0
     ? quote.float_mv * 1e8 / quote.last_px : null;
   if (!(raw > 0) || !free || !floatShares) return raw;
@@ -270,7 +272,7 @@ function renderStockCard(stock, quote, index, total, isHoldings) {
 
   return `
     <div class="stock-card ${confirmClass}" data-stock-id="${stock.id}" data-stock-code="${stock.code}"
-      data-dbg="${quote ? [quote.turnover_ratio, quote.float_mv, quote.turnover_own ? 1 : 0].join('|') : 'noquote'}">
+      data-dbg="${quote ? [quote.code, quote.turnover_ratio, quote.last_px, quote.float_mv, quote.turnover_own ? 1 : 0].join('|') : 'noquote'}">
       <div class="card-main">
         <div class="card-left">
           <div class="stock-info-main">
