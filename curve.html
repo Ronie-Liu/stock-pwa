@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f8fb">
+<title>题材曲线</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:#f2f4f8;color:#1e2833;
+  font:13px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+body{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:9;background:rgba(246,248,251,.96);
+  backdrop-filter:saturate(180%) blur(8px);border-bottom:1px solid #e2e8f0;
+  padding:calc(6px + env(safe-area-inset-top)) 12px 6px}
+.hd{display:flex;align-items:center;gap:8px}
+.hd h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.3px}
+.hd .sub{font-size:10.5px;color:#8493a5;margin-left:auto;text-align:right;line-height:1.3}
+.hd button{border:1px solid #cfd9e6;background:#fff;color:#2b3b4e;border-radius:8px;
+  padding:5px 9px;font-size:11.5px}
+.crumb{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.crumb span{font-size:11.5px;color:#5b6b7d;background:#fff;border:1px solid #e2e8f0;
+  border-radius:999px;padding:3px 9px}
+.crumb span.on{background:#2f6fed;border-color:#2f6fed;color:#fff}
+main{padding:10px 12px 0}
+.card{background:#fff;border-radius:12px;box-shadow:0 1px 2px rgba(18,38,63,.06);
+  margin-bottom:10px;overflow:hidden}
+.chartwrap{position:relative;padding:8px 6px 2px}
+.legend{display:flex;gap:6px;padding:0 8px 2px;flex-wrap:wrap}
+.legend i{font-style:normal;font-size:11px;padding:3px 8px;border-radius:999px;
+  background:#eef2f7;color:#5b6b7d;border:1px solid transparent}
+.legend i.on{background:#fff;border-color:currentColor}
+.legend i b{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;
+  vertical-align:middle;background:currentColor}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #eef2f7}
+.stats div{padding:7px 4px;text-align:center;border-right:1px solid #f1f4f8}
+.stats div:last-child{border-right:0}
+.stats em{display:block;font-style:normal;font-size:10px;color:#8493a5;margin-bottom:2px}
+.stats b{font-size:13px;font-weight:600}
+.chips{display:flex;gap:6px;padding:8px 12px 2px;overflow-x:auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips i{font-style:normal;flex:0 0 auto;font-size:11.5px;padding:4px 10px;border-radius:999px;
+  background:#e9eef6;color:#4d5d70}
+.chips i.on{background:#1e2833;color:#fff}
+ul{list-style:none;margin:0;padding:4px 0 6px}
+li{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid #f2f5f9}
+li:last-child{border-bottom:0}
+li:active{background:#f7fafd}
+li .nm{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li .nm small{display:block;font-size:10.5px;color:#93a1b1}
+li .v{font-size:12px;font-variant-numeric:tabular-nums;text-align:right;min-width:52px}
+li .v small{display:block;font-size:10px;color:#93a1b1}
+.up{color:#d64545}.dn{color:#1c9c6b}.mut{color:#8493a5}
+.tip{position:absolute;pointer-events:none;background:rgba(24,34,48,.92);color:#fff;
+  border-radius:8px;padding:6px 8px;font-size:11px;line-height:1.5;white-space:nowrap;
+  transform:translate(-50%,0);opacity:0;transition:opacity .12s}
+.tip.on{opacity:1}
+.empty{padding:26px 12px;text-align:center;color:#93a1b1;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <h1>题材曲线</h1>
+    <div class="sub" id="verline">加载中…</div>
+    <button id="reload">刷新</button>
+  </div>
+  <div class="crumb" id="crumb"></div>
+</header>
+<main>
+  <section class="card" id="chartcard" style="display:none">
+    <div class="chartwrap" id="chartwrap">
+      <div class="legend" id="legend"></div>
+      <svg id="svg" width="100%" height="236"></svg>
+      <div class="tip" id="tip"></div>
+    </div>
+    <div class="stats" id="stats"></div>
+  </section>
+  <section class="card">
+    <div class="chips" id="chips"></div>
+    <ul id="list"><li class="empty">加载中…</li></ul>
+  </section>
+</main>
+<script>
+const BASE = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/theme_curve_';
+const LS = 'tcc:';
+const COL = {idx:'#2f6fed', share:'#e08a2e', str:'#12a06b'};
+const state = {ver:'', tree:[], stats:{}, dates:[], view:{theme:'',segment:'',subseg:''},
+                sort:'c20', series:null, shown:{idx:1,share:1,str:1}, levels:{}};
+
+function lsGet(k){ try{ const s = localStorage.getItem(LS+k); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(LS+k, JSON.stringify(v)); return true; }catch(e){ return false; } }
+function lsClear(){ try{ Object.keys(localStorage).filter(k=>k.indexOf(LS)===0).forEach(k=>localStorage.removeItem(k)); }catch(e){} }
+function fmt(v,d=2){ return v==null || isNaN(v) ? '—' : (+v).toFixed(d); }
+function cls(v){ return v==null ? 'mut' : (v>0 ? 'up' : (v<0 ? 'dn' : 'mut')); }
+function getJSON(url){ return fetch(url+'?t='+Date.now(), {cache:'no-cache'}).then(r=>r.json()); }
+
+function keyOf(v){
+  if (v.subseg) return 'subseg|'+v.theme+'|'+v.segment+'|'+v.subseg;
+  if (v.segment) return 'segment|'+v.theme+'|'+v.segment;
+  return v.theme ? 'theme|'+v.theme : '';
+}
+function level(){ return state.view.subseg ? 'subseg' : (state.view.segment ? 'segment' : 'theme'); }
+
+function crumb(){
+  const c = document.getElementById('crumb'), v = state.view;
+  const items = [['全部', {theme:'',segment:'',subseg:''}]];
+  if (v.theme) items.push([v.theme, {theme:v.theme,segment:'',subseg:''}]);
+  if (v.segment) items.push([v.segment, {theme:v.theme,segment:v.segment,subseg:''}]);
+  if (v.subseg) items.push([v.subseg, {...v}]);
+  c.innerHTML = items.map(([t,to],i)=>
+    `<span class="${i===items.length-1?'on':''}" data-to='${JSON.stringify(to)}'>${t}</span>`).join('');
+  c.querySelectorAll('span').forEach(el=>el.onclick=()=>setView(JSON.parse(el.dataset.to)));
+}
+
+function children(){
+  const v = state.view;
+  const t = state.tree.find(x=>x.theme===v.theme);
+  if (!v.theme) return state.tree.map(x=>({key:'theme|'+x.theme, name:x.theme, n:x.n+' 只', to:{theme:x.theme,segment:'',subseg:''}}));
+  if (!v.segment) return ((t&&t.segs)||[]).map(s=>({key:'segment|'+v.theme+'|'+s.segment, name:s.segment,
+      n:s.subs.length+' 支线', to:{theme:v.theme,segment:s.segment,subseg:''}}));
+  const sg = ((t&&t.segs)||[]).find(s=>s.segment===v.segment);
+  return ((sg&&sg.subs)||[]).map(s=>({key:'subseg|'+v.theme+'|'+v.segment+'|'+s.subseg, name:s.subseg,
+      n:'', to:{theme:v.theme,segment:v.segment,subseg:s.subseg}}));
+}
+
+function sortRows(rows){
+  const k = state.sort;
+  return rows.slice().sort((a,b)=>{
+    const va = (state.stats[a.key]||{})[k], vb = (state.stats[b.key]||{})[k];
+    if (va==null && vb==null) return 0;
+    if (va==null) return 1;
+    if (vb==null) return -1;
+    return vb-va;
+  });
+}
+
+function renderList(){
+  const rows = sortRows(children());
+  const ul = document.getElementById('list');
+  if (!rows.length){ ul.innerHTML = '<div class="empty">没有下级节点</div>'; return; }
+  ul.innerHTML = rows.map(r=>{
+    const s = state.stats[r.key]||{};
+    return `<li data-to='${JSON.stringify(r.to)}'>
+      <div class="nm">${r.name}${r.n?`<small>${r.n}</small>`:''}</div>
+      <div class="v ${cls(s.c20)}">${fmt(s.c20)}<small>20日</small></div>
+      <div class="v">${fmt(s.share,2)}<small>份额</small></div>
+      <div class="v">${fmt(s.str,2)}<small>强度</small></div>
+    </li>`;
+  }).join('');
+  ul.querySelectorAll('li').forEach(el=>el.onclick=()=>setView(JSON.parse(el.dataset.to)));
+}
+
+function renderChips(){
+  const opts = [['c1','当日'],['c5','5日'],['c20','20日'],['share','份额'],['str','强度']];
+  const box = document.getElementById('chips');
+  box.innerHTML = opts.map(([k,t])=>`<i class="${state.sort===k?'on':''}" data-k="${k}">${t}</i>`).join('');
+  box.querySelectorAll('i').forEach(el=>el.onclick=()=>{ state.sort = el.dataset.k; renderChips(); renderList(); });
+}
+
+function setView(v){
+  state.view = {theme:v.theme||'', segment:v.segment||'', subseg:v.subseg||''};
+  state.series = null; crumb(); renderList();
+  const key = keyOf(state.view);
+  if (!key){ document.getElementById('chartcard').style.display='none'; return; }
+  loadSeries(level(), key);
+}
+
+function ensureLevel(lv, cb){
+  if (state.levels[lv]){ cb(); return; }
+  const ck = 'lv:'+state.ver+':'+lv;
+  const hit = lsGet(ck);
+  if (hit){ state.levels[lv] = hit; cb(); return; }
+  getJSON(BASE+lv+'.json').then(d=>{
+    state.levels[lv] = d;
+    if (!lsSet(ck, d)) { /* 超出 localStorage 配额时只用内存 */ }
+    cb();
+  }).catch(()=>{ document.getElementById('list').innerHTML = '<div class="empty">数据加载失败，请检查网络</div>'; });
+}
+
+function loadSeries(lv, key){
+  ensureLevel(lv, ()=>{
+    const d = state.levels[lv];
+    const it = d && d.items ? d.items[key.split('|').slice(1).join('|')] : null;
+    if (!it){ return; }
+    state.series = {dates:d.dates, idx:it.idx, shareI:it.shareI, str:it.str, amt:it.amt};
+    showChart();
+  });
+}
+
+function showChart(){
+  const st = state.stats[keyOf(state.view)]||{};
+  document.getElementById('chartcard').style.display = '';
+  document.getElementById('stats').innerHTML = [
+    ['当日', st.c1, 2], ['20日', st.c20, 2], ['份额', st.share, 2], ['强度', st.str, 2]
+  ].map(([t,v,d])=>`<div><em>${t}</em><b class="${cls(t==='份额'||t==='强度'?0:v)}">${fmt(v,d)}</b></div>`).join('');
+  renderLegend(); draw();
+}
+
+function renderLegend(){
+  const box = document.getElementById('legend');
+  const defs = [['idx','等权指数',COL.idx],['share','份额指数',COL.share],['str','强度(额/自由流通市值)',COL.str]];
+  box.innerHTML = defs.map(([k,t,c])=>
+    `<i class="${state.shown[k]?'on':''}" style="color:${c}" data-k="${k}"><b></b>${t}</i>`).join('');
+  box.querySelectorAll('i').forEach(el=>el.onclick=()=>{
+    state.shown[el.dataset.k] = state.shown[el.dataset.k] ? 0 : 1; renderLegend(); draw();
+  });
+}
+
+function path(vals, x0, x1, yMap){
+  let d = '', open = false;
+  vals.forEach((v,i)=>{
+    if (v==null){ open = false; return; }
+    const x = x0 + (x1-x0) * (vals.length<=1?0:i/(vals.length-1));
+    d += (open?'L':'M') + x.toFixed(1) + ' ' + yMap(v).toFixed(1);
+    open = true;
+  });
+  return d;
+}
+
+function draw(){
+  const s = state.series; if (!s) return;
+  const svg = document.getElementById('svg');
+  const W = Math.max(280, document.getElementById('chartwrap').clientWidth - 12), H = 236;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const pl = 34, pr = 36, pt = 10, pb = 20;
+  const L = s.idx.concat(s.shareI).filter(v=>v!=null);
+  const R = s.str.filter(v=>v!=null);
+  let lo = Math.min(...L), hi = Math.max(...L);
+  if (!isFinite(lo) || !isFinite(hi) || lo===hi){ lo = 90; hi = 110; }
+  const padL = (hi-lo)*0.12||1; lo -= padL; hi += padL;
+  let rlo = Math.min(...R), rhi = Math.max(...R);
+  if (!isFinite(rlo) || !isFinite(rhi) || rlo===rhi){ rlo = 0; rhi = 1; }
+  const padR = (rhi-rlo)*0.12||0.2; rlo = Math.max(0, rlo-padR); rhi += padR;
+  const x0 = pl, x1 = W-pr;
+  const yL = v => pt + (H-pt-pb) * (1 - (v-lo)/(hi-lo));
+  const yR = v => pt + (H-pt-pb) * (1 - (v-rlo)/(rhi-rlo));
+  let g = '';
+  for (let i=0;i<=3;i++){
+    const y = pt + (H-pt-pb)*i/3;
+    g += `<line x1="${x0}" y1="${y.toFixed(1)}" x2="${x1}" y2="${y.toFixed(1)}" stroke="#eef2f7"/>`;
+    g += `<text x="${x0-4}" y="${(y+3).toFixed(1)}" font-size="9" fill="#93a1b1" text-anchor="end">${(hi-(hi-lo)*i/3).toFixed(0)}</text>`;
+    g += `<text x="${x1+4}" y="${(y+3).toFixed(1)}" font-size="9" fill="#a8b4c2">${(rhi-(rhi-rlo)*i/3).toFixed(1)}</text>`;
+  }
+  const n = s.dates.length, step = n>1 ? (x1-x0)/(n-1) : 0;
+  const ticks = Math.min(5, n);
+  for (let i=0;i<ticks;i++){
+    const k = Math.round((n-1)*i/Math.max(1,ticks-1));
+    g += `<text x="${(x0+step*k).toFixed(1)}" y="${H-6}" font-size="9" fill="#93a1b1" text-anchor="middle">${(s.dates[k]||'').slice(5)}</text>`;
+  }
+  if (state.shown.idx) g += `<path d="${path(s.idx,x0,x1,yL)}" fill="none" stroke="${COL.idx}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  if (state.shown.share) g += `<path d="${path(s.shareI,x0,x1,yL)}" fill="none" stroke="${COL.share}" stroke-width="1.4" stroke-dasharray="4 3"/>`;
+  if (state.shown.str) g += `<path d="${path(s.str,x0,x1,yR)}" fill="none" stroke="${COL.str}" stroke-width="1.4"/>`;
+  g += `<line id="vline" x1="0" y1="${pt}" x2="0" y2="${H-pb}" stroke="#b9c4d2" stroke-dasharray="3 3" opacity="0"/>`;
+  svg.innerHTML = g;
+  state.geo = {x0, x1, step, n, H, pt, pb};
+}
+
+function bindTouch(){
+  const wrap = document.getElementById('chartwrap');
+  const tip = document.getElementById('tip');
+  const move = (ev)=>{
+    const s = state.series, geo = state.geo;
+    if (!s || !geo) return;
+    const r = wrap.getBoundingClientRect();
+    const x = (ev.touches?ev.touches[0].clientX:ev.clientX) - r.left - 6;
+    let i = Math.round((x - geo.x0)/(geo.step||1));
+    i = Math.max(0, Math.min(geo.n-1, i));
+    const vl = document.getElementById('vline');
+    if (vl){ vl.setAttribute('x1',(geo.x0+geo.step*i).toFixed(1)); vl.setAttribute('x2',(geo.x0+geo.step*i).toFixed(1)); vl.setAttribute('opacity','.8'); }
+    tip.innerHTML = `${s.dates[i]}<br>等权 ${fmt(s.idx[i])}　份额 ${fmt(s.shareI[i])}<br>强度 ${fmt(s.str[i],3)}　额 ${fmt(s.amt[i],1)}亿`;
+    tip.style.left = Math.max(60, Math.min(r.width-60, geo.x0+geo.step*i+6)) + 'px';
+    tip.style.top = '34px';
+    tip.classList.add('on');
+  };
+  const end = ()=>{ tip.classList.remove('on'); const vl = document.getElementById('vline'); if (vl) vl.setAttribute('opacity','0'); };
+  wrap.addEventListener('touchstart', move, {passive:true});
+  wrap.addEventListener('touchmove', move, {passive:true});
+  wrap.addEventListener('touchend', end);
+  wrap.addEventListener('mousemove', move);
+  wrap.addEventListener('mouseleave', end);
+}
+
+function boot(d){
+  state.ver = d.ver; state.tree = d.tree; state.stats = d.stats; state.dates = d.dates;
+  state.levels = {};
+  document.getElementById('verline').innerHTML =
+    `${d.dates[0]} ~ ${d.dates[d.dates.length-1]}<br>数据版本 ${String(d.ver).slice(-10)}`;
+  state.view = {theme:'',segment:'',subseg:''};
+  document.getElementById('chartcard').style.display='none';
+  crumb(); renderChips(); renderList();
+}
+
+function load(force){
+  const cached = lsGet('tree');
+  const fresh = cached && (Date.now() - (cached.ts||0) < 120000) && !force;
+  if (fresh){ boot(cached.data); return; }
+  getJSON(BASE+'tree.json').then(d=>{
+    if (cached && cached.data.ver !== d.ver) lsClear();
+    lsSet('tree', {ts: Date.now(), data: d});
+    boot(d);
+  }).catch(()=>{
+    if (cached) boot(cached.data);
+    else document.getElementById('list').innerHTML = '<div class="empty">数据加载失败，请检查网络</div>';
+  });
+}
+
+document.getElementById('reload').onclick = ()=>{ lsClear(); load(true); };
+document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) load(false); });
+window.addEventListener('resize', ()=>{ if (state.series) draw(); });
+bindTouch();
+load(false);
+</script>
+</body>
+</html>
