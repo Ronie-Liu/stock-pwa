@@ -1,6 +1,31 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="dark">
 <head>
+  <script>
+    // 版本自愈：站点代码更新后，旧缓存/旧 Service Worker 会让手机一直跑老文件，
+    // 这里在版本变化时清空缓存并注销 SW，再重载一次拿到新代码。
+    (function () {
+      var ver = '20261217x';
+      try {
+        if (localStorage.getItem('pwa_purge') === ver) return;
+        localStorage.setItem('pwa_purge', ver);
+      } catch (e) {
+        return;
+      }
+      var jobs = [];
+      if (window.caches) {
+        jobs.push(caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+        }));
+      }
+      if (navigator.serviceWorker) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+          return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+        }));
+      }
+      Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+    })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -130,7 +155,7 @@
   <script src="/js/tags.js?v=20261208b"></script>
   <script src="/js/stock_lookup.js?v=20260919b"></script>
   <script src="/js/db.js?v=20260906r"></script>
-  <script src="/js/api.js?v=20261217d"></script>
+  <script src="/js/api.js?v=20261217e"></script>
   <script src="/js/analysis.js?v=20260906n"></script>
   <script src="/js/ui.js?v=20261211c"></script>
   <script src="/js/charts.js?v=20260906n"></script>
@@ -142,6 +167,6 @@
   <script src="/data/high_low_data.js?v=8ecc8bb3bc"></script>
   <script src="/data/resonance_data.js?v=e71c70910c"></script>
   <script src="/js/high_low.js?v=20260910h"></script>
-  <script src="/js/app.js?v=20261217d"></script>
+  <script src="/js/app.js?v=20261217e"></script>
 </body>
 </html>

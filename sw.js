@@ -1,6 +1,6 @@
 // Service Worker - 自选股价格监控 PWA
 // 🔄 网络优先策略：确保每次打开都获取最新代码
-const CACHE_NAME = 'stock-monitor-v55';
+const CACHE_NAME = 'stock-monitor-v56';
 
 // 需要缓存的路径（离线回退用）
 const CACHE_WHITELIST = [
@@ -44,6 +44,14 @@ self.addEventListener('fetch', (event) => {
       url.hostname.includes('web.ifzq.gtimg.cn') ||
       url.pathname.includes('/api/') ||
       url.hostname.includes('qyapi.weixin.qq.com')) {
+    return;
+  }
+
+  // 页面导航始终走网络（no-store），避免旧 HTML 被缓存住
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-store' }).catch(() => caches.match(event.request))
+    );
     return;
   }
 
