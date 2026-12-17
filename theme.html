@@ -20,6 +20,9 @@
     .title { font-size: 15px; font-weight: 600; }
     .title small { margin-left: 4px; color: #5b6c80; font-size: 10px; font-weight: 400; }
     .meta { margin-left: auto; color: #5b6c80; font-size: 10px; }
+    .crumb { margin-bottom: 6px; color: #7d93a8; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .crumb b { color: #cfe0ef; font-weight: 500; }
+    .crumb i { color: #3f5670; font-style: normal; margin: 0 3px; }
     .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin-bottom: 6px; }
     .chips { display: flex; gap: 4px; }
     .chips button { padding: 3px 10px; border: 1px solid #22303f; border-radius: 6px; background: #111b26; color: #9fb0c2; font: 11px/1.4 inherit; }
@@ -30,6 +33,7 @@
     .legend { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 6px; }
     .legend span { display: inline-flex; align-items: center; gap: 3px; color: #6f8095; font-size: 9px; }
     .legend i { width: 12px; height: 9px; border-radius: 2px; }
+    .desc { margin: 0 2px 6px; padding: 6px 8px; border: 1px solid #16202c; border-radius: 6px; background: #0b131c; color: #8ba0b5; font-size: 10px; line-height: 1.6; }
     .heat-wrap { overflow-x: auto; overflow-y: hidden; border: 1px solid #16202c; border-radius: 8px; background: #0b131c; -webkit-overflow-scrolling: touch; }
     #heat { height: 380px; }
     .hint { margin: 6px 2px 10px; color: #55677c; font-size: 10px; }
@@ -53,6 +57,19 @@
     #view-rank iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #0a0f16; }
     body.rank-view > *:not(.subtabs):not(#view-rank):not(.nav):not(script) { display: none !important; }
     body.rank-view #view-rank { display: block; }
+    .sheet { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; }
+    .sheet[hidden] { display: none; }
+    .sheet-mask { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); }
+    .sheet-panel { position: relative; display: flex; flex-direction: column; width: 100%; max-height: 76vh;
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid #1f2c3a;
+      border-radius: 14px 14px 0 0; background: #0d161f; }
+    .sheet-head { display: flex; align-items: center; gap: 8px; padding: 2px 2px 4px; flex: 0 0 auto; }
+    .sheet-head b { font-size: 13px; font-weight: 600; }
+    .sheet-head button { margin-left: auto; padding: 3px 10px; border: 1px solid #22303f; border-radius: 10px; background: #111b26; color: #9fb0c2; font: 11px/1.4 inherit; }
+    .sheet .desc { flex: 0 0 auto; }
+    .sheet .chips { padding-bottom: 4px; flex: 0 0 auto; }
+    .sheet-meta { padding: 0 2px 4px; color: #5f7488; font-size: 9px; flex: 0 0 auto; }
+    .sheet-list { flex: 1 1 auto; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
   </style>
 </head>
 <body>
@@ -69,10 +86,11 @@
   <div class="title" id="title">主题多空热力<small>当日</small></div>
   <div class="meta" id="meta">加载中…</div>
 </div>
+<div class="crumb" id="crumb" hidden></div>
 <div class="bar">
   <div class="chips" id="modes">
-    <button type="button" data-mode="theme" class="selected">主题热力</button>
-    <button type="button" data-mode="rank">细分排名</button>
+    <button type="button" data-mode="theme" class="selected">层级热力</button>
+    <button type="button" data-mode="rank">叙事排名</button>
   </div>
   <button type="button" class="back" id="back">← 主题</button>
   <span class="scope" id="scope"></span>
@@ -94,18 +112,40 @@
   </div>
 </div>
 <div class="legend" id="legend"></div>
+<div class="desc" id="desc" hidden></div>
 <div class="heat-wrap" id="heat-wrap"><div id="heat"></div></div>
 <div class="hint" id="hint">09:30 为上一交易日收盘基线，开盘后按所选周期追加。</div>
 <div class="block-head" id="rank-block"><span id="rank-title">最新净强度</span><span id="rank-meta">—</span></div>
 <div class="rank" id="rank"></div>
-<p class="foot">净强度 =（多头 − 空头）/ 样本数；多头=追高+抄底，空头=离场+恐慌。点击主题可查看其细分。数据为采集时点快照，仅供研究。</p>
+<p class="foot">净强度 =（多头 − 空头）/ 样本数；多头=追高+抄底，空头=离场+恐慌。点击主题看叙事，点击叙事看支线，点击支线看成份股。数据为采集时点快照，仅供研究。</p>
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-mask" id="sheet-mask"></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <b id="sheet-title">成份股</b>
+      <button type="button" id="sheet-close">关闭</button>
+    </div>
+    <div class="desc" id="sheet-desc" hidden></div>
+    <div class="chips" id="sheet-sorts">
+      <button type="button" data-sort="ret" class="selected">按涨幅</button>
+      <button type="button" data-sort="ratio">按增量/流通市值</button>
+      <button type="button" data-sort="amount">按成交额</button>
+    </div>
+    <div class="sheet-meta" id="sheet-meta"></div>
+    <div class="sheet-list" id="sheet-list"><div class="hint">加载中…</div></div>
+  </div>
+</div>
 <script>
   if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');
 </script>
 <script>
   function main() {
-    const THEME_URL = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/theme5m.json';
-    const SEG_URL = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/seg5m.json';
+    const BASE = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/';
+    const THEME_URL = BASE + 'theme5m.json';
+    const NARR_URL = BASE + 'seg5m.json';
+    const SUB_URL = BASE + 'sub5m.json';
+    const TREE_URL = BASE + 'theme_tree.json';
+    const MEMBER_URL = BASE + 'theme_members.json';
     const SCALE = [
       ['≤-10', '#155f42'], ['-10~-6', '#1f7a55'], ['-6~-3', '#2c9469'], ['-3~0', '#274a3f'],
       ['0', '#141d27'], ['0~3', '#4a2b33'], ['3~6', '#93404b'], ['6~10', '#c04a57'], ['≥10', '#f06372']
@@ -124,6 +164,7 @@
         legend: ['≤0.33', '0.33~0.5', '0.5~0.8', '0.8~1', '1', '1~1.25', '1.25~2', '2~3', '≥3'],
         text: (value) => (value >= 10 ? value.toFixed(0) : value.toFixed(2)) }
     };
+    const LEVEL_TITLE = { 0: '主题', 1: '叙事', 2: '支线' };
     const local = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
     const num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
     function color(value) {
@@ -157,8 +198,10 @@
     }
 
     const chart = echarts.init(document.getElementById('heat'), null, { renderer: 'canvas' });
-    const state = { size: 5, mode: 'theme', metric: 'ratio', page: 'top', theme: null,
-                    themes: null, segments: null, loading: false };
+    const state = { size: 5, mode: 'theme', metric: 'ratio', page: 'top', trail: [],
+                    themes: null, narratives: null, subsegs: null, tree: null,
+                    members: null, membersAt: 0, sheetKey: null, sheetSort: 'ret',
+                    sheetRows: [], loading: false };
     const CELL = { 5: 28, 30: 26, 60: 40 };
 
     function minutesOf(time) {
@@ -202,21 +245,64 @@
       return { times, rows };
     }
 
+    function depth() { return state.trail.length; }
+
+    function source() {
+      if (depth() === 0) return state.themes;
+      if (depth() === 1) return state.narratives;
+      return state.subsegs;
+    }
+
+    function parentKey() {
+      if (depth() === 0) return '';
+      if (depth() === 1) return state.trail[0];
+      return `${state.trail[0]} / ${state.trail[1]}`;
+    }
+
     function scoped() {
-      const data = state.theme ? state.segments : state.themes;
+      const data = source();
       if (!data) return null;
       const view = aggregate(data, state.size);
-      if (!state.theme) return view;
-      return { times: view.times, rows: view.rows.filter((row) => row.parent === state.theme) };
+      if (!depth()) return view;
+      const parent = parentKey();
+      return { times: view.times, rows: view.rows.filter((row) => row.parent === parent) };
+    }
+
+    function themeNode() {
+      if (!state.tree || !state.trail.length) return null;
+      return (state.tree.themes || []).find((item) => item.name === state.trail[0]) || null;
+    }
+
+    function narrativeNode() {
+      const node = themeNode();
+      if (!node || state.trail.length < 2) return null;
+      return (node.narratives || []).find((item) => item.name === state.trail[1]) || null;
+    }
+
+    function subsegNode(name) {
+      const node = narrativeNode();
+      if (!node) return null;
+      return (node.subsegs || []).find((item) => item.name === name) || null;
+    }
+
+    function renderDesc() {
+      const box = document.getElementById('desc');
+      const branch = narrativeNode();
+      const text = branch ? branch.desc || '' : '';
+      box.textContent = text;
+      box.hidden = !text || state.mode === 'rank';
     }
 
     function render() {
       if (state.mode === 'rank') { renderRankHeat(); return; }
       const view = scoped();
-      if (!view || !view.rows.length || !view.times.length) return;
+      if (!view || !view.rows.length || !view.times.length) {
+        chart.clear();
+        return;
+      }
       const wrap = document.getElementById('heat-wrap');
       const host = document.getElementById('heat');
-      const left = state.theme ? 94 : 84;
+      const left = depth() ? 94 : 84;
       const cell = CELL[state.size];
       const avail = wrap.clientWidth - left - 12;
       const step = view.times.length ? Math.max(cell, avail / view.times.length) : cell;
@@ -287,7 +373,7 @@
         let row = null;
         if (params.componentType === 'yAxis') row = view.rows.find((item) => item.name === params.value);
         else if (Array.isArray(params.value)) row = view.rows[params.value[1]];
-        if (row && !state.theme) open(row.name);
+        if (row) drill(row.name);
       });
       if (atRight) requestAnimationFrame(() => { wrap.scrollLeft = wrap.scrollWidth; });
       renderRank(view);
@@ -300,31 +386,30 @@
                  bear: point ? point[3] : 0, index: point ? point[4] : null };
       }).sort((a, b) => b.ratio - a.ratio);
       const peak = Math.max(10, ...rows.map((row) => Math.abs(row.ratio)));
-      document.getElementById('rank-title').textContent = state.theme ? `细分净强度 · ${state.theme}` : '最新净强度';
+      const level = LEVEL_TITLE[depth()];
+      const tail = state.trail.length ? ` · ${state.trail[state.trail.length - 1]}` : '';
+      document.getElementById('rank-title').textContent = depth() ? `${level}净强度${tail}` : '最新净强度';
       document.getElementById('rank-meta').textContent = view.times.length > 1
         ? `${view.times[view.times.length - 1]} 更新` : '等待开盘后追加';
       document.getElementById('rank').innerHTML = rows.map((row) => {
         const width = Math.min(100, Math.abs(row.ratio) / peak * 100);
         const tint = row.ratio >= 0 ? '#d8525f' : '#2f9c7a';
         const bar = `<i style="width:${width}%;${row.ratio >= 0 ? 'left:50%' : 'right:50%'};background:${tint}"></i>`;
-        const arrow = state.theme ? '' : '<span class="arrow">›</span>';
-        return `<div class="row${state.theme ? '' : ' tap'}" data-name="${row.name}">`
+        return `<div class="row tap" data-name="${row.name}">`
           + `<span class="name">${row.name}</span>`
           + `<span class="bar"><i style="width:1px;left:50%;top:-2px;bottom:-2px;background:#2b3947"></i>${bar}</span>`
           + `<span class="val" style="color:${row.ratio >= 0 ? '#ef8a94' : '#5fc6a4'}">${row.ratio > 0 ? '+' : ''}${row.ratio.toFixed(1)}%</span>`
           + `<span class="sub">${row.bull}/${row.bear} · ${num(row.index) === null ? '—' : `${row.index > 0 ? '+' : ''}${row.index}%`}</span>`
-          + arrow + '</div>';
+          + `<span class="arrow">${depth() >= 2 ? '›' : '›'}</span></div>`;
       }).join('');
-      if (!state.theme) {
-        document.querySelectorAll('#rank .row').forEach((node) => {
-          node.addEventListener('click', () => open(node.dataset.name));
-        });
-      }
+      document.querySelectorAll('#rank .row').forEach((node) => {
+        node.addEventListener('click', () => drill(node.dataset.name));
+      });
     }
 
     function rankRows() {
-      if (!state.segments) return null;
-      const data = aggregate(state.segments, state.size);
+      if (!state.narratives) return null;
+      const data = aggregate(state.narratives, state.size);
       const metric = RANK_METRICS[state.metric];
       const rows = data.rows
         .map((row) => ({ name: row.name, row, point: row.p.length ? row.p[row.p.length - 1] : null }))
@@ -343,7 +428,7 @@
       chart.off('click');
       if (!view || !view.display.length || !view.times.length) {
         chart.clear();
-        if (!state.segments) document.getElementById('meta').textContent = '加载中…';
+        if (!state.narratives) document.getElementById('meta').textContent = '加载中…';
         return;
       }
       const metric = RANK_METRICS[state.metric];
@@ -357,8 +442,8 @@
       host.style.height = `${Math.max(200, view.display.length * 23 + 34)}px`;
       chart.resize();
       document.getElementById('meta').textContent =
-        `${state.segments.date} · ${state.segments.generated_at.slice(11, 16)}`;
-      document.getElementById('scope').textContent = `${view.rows.length} 个细分`;
+        `${state.narratives.date} · ${state.narratives.generated_at.slice(11, 16)}`;
+      document.getElementById('scope').textContent = `${view.rows.length} 个叙事`;
       document.getElementById('hint').textContent =
         `09:30 为上一交易日收盘基线；按最新${metric.label}排序，展示${state.page === 'bottom' ? '最低' : '最高'} ${RANK_LIMIT} 名。`;
       const cells = [];
@@ -425,43 +510,65 @@
     function setScope() {
       const title = document.getElementById('title');
       const back = document.getElementById('back');
+      const crumb = document.getElementById('crumb');
       const scope = document.getElementById('scope');
       const rankMode = state.mode === 'rank';
       document.getElementById('metrics').hidden = !rankMode;
       document.getElementById('pages').hidden = !rankMode;
       document.getElementById('rank-block').hidden = rankMode;
       document.getElementById('rank').hidden = rankMode;
+      document.getElementById('heat-wrap').hidden = false;
       document.querySelectorAll('#pages button').forEach((node) => {
         node.classList.toggle('selected', node.dataset.page === state.page);
       });
       paintLegend();
+      renderDesc();
       if (rankMode) {
-        title.innerHTML = '细分排名<small>Top 20 / Bottom 20</small>';
+        title.innerHTML = '叙事排名<small>Top 20 / Bottom 20</small>';
         back.classList.remove('show');
+        crumb.hidden = true;
         document.getElementById('hint').textContent =
           `09:30 为上一交易日收盘基线；按最新${RANK_METRICS[state.metric].label}排序，展示${state.page === 'bottom' ? '最低' : '最高'} ${RANK_LIMIT} 名。`;
-      } else if (state.theme) {
-        title.innerHTML = `细分多空热力<small>${state.theme}</small>`;
-        back.classList.add('show');
+        return;
+      }
+      const level = LEVEL_TITLE[depth()];
+      const tail = state.trail.length ? state.trail[state.trail.length - 1] : '当日';
+      title.innerHTML = `${level}多空热力<small>${tail}</small>`;
+      back.textContent = depth() === 1 ? '← 主题' : '← 叙事';
+      back.classList.toggle('show', depth() > 0);
+      crumb.hidden = depth() === 0;
+      if (depth()) {
+        const parts = [`<b>${state.trail[0]}</b>`];
+        if (state.trail[1]) parts.push(`<b>${state.trail[1]}</b>`);
+        crumb.innerHTML = ['主题'].concat(parts).join('<i>›</i>');
         scope.textContent = '';
       } else {
-        title.innerHTML = '主题多空热力<small>当日</small>';
-        back.classList.remove('show');
         scope.textContent = '';
+      }
+      if (depth() === 0) {
+        document.getElementById('hint').textContent =
+          '点击主题查看叙事，点击叙事查看支线，点击支线查看成份股。';
+      } else if (depth() === 1) {
+        document.getElementById('hint').textContent = '点击叙事继续下钻到支线。';
+      } else {
+        document.getElementById('hint').textContent = '点击支线查看成份股当日表现。';
       }
     }
 
-    async function open(name) {
-      state.theme = name;
+    async function drill(name) {
+      if (depth() >= 2) { openMembers(name); return; }
+      state.trail.push(name);
       setScope();
       render();
-      if (!state.segments) await loadSegments();
+      if (depth() === 1 && !state.narratives) await loadNarratives();
+      if (depth() === 2 && !state.subsegs) await loadSubsegs();
       render();
       document.getElementById('heat-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     function close() {
-      state.theme = null;
+      if (!state.trail.length) return;
+      state.trail.pop();
       setScope();
       render();
     }
@@ -498,10 +605,19 @@
         return await response.json();
       } catch (error) {
         if (!local) throw error;
-        const response = await fetch(fallback, { cache: 'no-store' });
+        const response = await fetch(fallback + (fallback.includes('?') ? '&' : '?') + 't=' + Date.now(),
+          { cache: 'no-store' });
         if (!response.ok) throw error;
-        return normalizeLegacy(await response.json());
+        const payload = await response.json();
+        return payload.rows && payload.rows.length && payload.rows[0].points ? normalizeLegacy(payload) : payload;
       }
+    }
+
+    async function loadTree() {
+      try {
+        state.tree = await fetchJson(TREE_URL, '/api/v1/theme/tree');
+        setScope();
+      } catch (error) { /* 说明缺失不影响主流程 */ }
     }
 
     async function loadThemes() {
@@ -509,22 +625,96 @@
       if (!payload || !payload.rows || !payload.rows.length) return;
       state.themes = payload;
       document.getElementById('meta').textContent = `${payload.date} · ${payload.generated_at.slice(11, 16)}`;
-      document.getElementById('hint').textContent = payload.times.length > 1
-        ? `已采集 ${payload.times.length} 个 5 分钟时点（09:30 为上一交易日收盘基线）`
-        : '09:30 为上一交易日收盘基线，开盘后自动追加。';
+      if (payload.times.length > 1) {
+        document.getElementById('hint').textContent =
+          `已采集 ${payload.times.length} 个 5 分钟时点（09:30 为上一交易日收盘基线）`;
+      }
       render();
     }
 
-    async function loadSegments() {
+    async function loadNarratives() {
       try {
-        const payload = await fetchJson(SEG_URL, '/api/v1/rotation/live?level=segment&bucket=5m');
+        const payload = await fetchJson(NARR_URL, '/api/v1/rotation/live?level=segment&bucket=5m');
         if (!payload || !payload.rows || !payload.rows.length) return false;
-        state.segments = payload;
+        state.narratives = payload;
         return true;
       } catch (error) {
-        document.getElementById('meta').textContent = '细分数据读取失败';
+        document.getElementById('meta').textContent = '叙事数据读取失败';
         return false;
       }
+    }
+
+    async function loadSubsegs() {
+      try {
+        const payload = await fetchJson(SUB_URL, '/api/v1/rotation/live?level=subseg&bucket=5m');
+        if (!payload || !payload.rows || !payload.rows.length) return false;
+        state.subsegs = payload;
+        return true;
+      } catch (error) {
+        document.getElementById('meta').textContent = '支线数据读取失败';
+        return false;
+      }
+    }
+
+    async function membersBundle() {
+      if (state.members && Date.now() - state.membersAt < 240000) return state.members;
+      const payload = await fetchJson(MEMBER_URL, '/api/v1/theme/members');
+      state.members = payload;
+      state.membersAt = Date.now();
+      return payload;
+    }
+
+    function renderSheet() {
+      const rows = (state.sheetRows || []).slice().sort((a, b) => (
+        state.sheetSort === 'ratio'
+          ? (num(b.ratio) === null ? -999 : b.ratio) - (num(a.ratio) === null ? -999 : a.ratio)
+          : state.sheetSort === 'amount'
+            ? (b.amount || 0) - (a.amount || 0)
+            : (num(b.ret) === null ? -999 : b.ret) - (num(a.ret) === null ? -999 : a.ret)));
+      const up = rows.filter((row) => (row.ret || 0) > 0).length;
+      document.getElementById('sheet-meta').textContent =
+        `${rows.length} 只 · 上涨 ${up} 只（${rows.length ? Math.round(up / rows.length * 100) : 0}%）`
+        + `${state.members && state.members.time ? ` · ${state.members.time}` : ''}`;
+      document.getElementById('sheet-list').innerHTML = rows.length ? rows.map((row) => {
+        const tone = (row.ret || 0) >= 0 ? '#ef8a94' : '#5fc6a4';
+        const ratio = num(row.ratio) === null ? '—' : `${row.ratio > 0 ? '+' : ''}${row.ratio.toFixed(2)}%`;
+        return `<div class="row">
+          <span class="name">${row.name}</span>
+          <span class="sub">${row.code} · ${num(row.amount) === null ? '—' : row.amount.toFixed(1)} 亿`
+          + ` · 增量 ${num(row.delta) === null ? '—' : `${row.delta > 0 ? '+' : ''}${row.delta.toFixed(1)}`} 亿</span>
+          <span class="val" style="color:${tone}">${num(row.ret) === null ? '—' : `${row.ret > 0 ? '+' : ''}${row.ret.toFixed(2)}%`}</span>
+          <span class="sub">${ratio}</span>
+        </div>`;
+      }).join('') : '<div class="hint">暂无成份股</div>';
+    }
+
+    async function openMembers(name) {
+      const theme = state.trail[0];
+      const narrative = state.trail[1];
+      const key = `${theme}|${narrative}|${name}`;
+      const sheet = document.getElementById('sheet');
+      document.getElementById('sheet-title').textContent = `${name}`;
+      document.getElementById('sheet-meta').textContent = '';
+      document.getElementById('sheet-list').innerHTML = '<div class="hint">加载中…</div>';
+      const descBox = document.getElementById('sheet-desc');
+      const node = subsegNode(name);
+      descBox.textContent = node && node.desc ? node.desc : '';
+      descBox.hidden = !descBox.textContent;
+      sheet.hidden = false;
+      state.sheetKey = key;
+      try {
+        const bundle = await membersBundle();
+        if (state.sheetKey !== key) return;
+        state.sheetRows = (bundle.objects || {})[key] || [];
+        renderSheet();
+      } catch (error) {
+        document.getElementById('sheet-list').innerHTML = '<div class="hint">数据加载失败</div>';
+      }
+    }
+
+    function closeSheet() {
+      document.getElementById('sheet').hidden = true;
+      state.sheetKey = null;
     }
 
     async function refresh() {
@@ -532,10 +722,11 @@
       state.loading = true;
       try {
         if (state.mode === 'rank') {
-          await loadSegments();
+          await loadNarratives();
         } else {
           await loadThemes();
-          if (state.theme) await loadSegments();
+          if (depth() >= 1) await loadNarratives();
+          if (depth() >= 2) await loadSubsegs();
         }
         render();
       } catch (error) {
@@ -553,7 +744,7 @@
         node.classList.toggle('selected', node === button);
       });
       setScope();
-      if (state.mode === 'rank' && !state.segments) await loadSegments();
+      if (state.mode === 'rank' && !state.narratives) await loadNarratives();
       render();
       const wrap = document.getElementById('heat-wrap');
       requestAnimationFrame(() => { wrap.scrollLeft = wrap.scrollWidth; });
@@ -590,14 +781,26 @@
       requestAnimationFrame(() => { wrap.scrollLeft = wrap.scrollWidth; });
     });
     document.getElementById('back').addEventListener('click', close);
+    document.getElementById('sheet-close').addEventListener('click', closeSheet);
+    document.getElementById('sheet-mask').addEventListener('click', closeSheet);
+    document.getElementById('sheet-sorts').addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button || button.dataset.sort === state.sheetSort) return;
+      state.sheetSort = button.dataset.sort;
+      document.querySelectorAll('#sheet-sorts button').forEach((node) => {
+        node.classList.toggle('selected', node === button);
+      });
+      renderSheet();
+    });
 
     setScope();
+    loadTree();
     refresh();
     setInterval(refresh, 60000);
     window.addEventListener('message', (event) => {
       if (event.data && event.data.type === 'pageSync') refresh();
     });
-    window.addEventListener('resize', () => { if (state.themes || state.segments) render(); });
+    window.addEventListener('resize', () => { if (state.themes || state.narratives) render(); });
   }
 
   (function boot() {
