@@ -92,7 +92,7 @@
   <div class="chips" id="sorts">
     <button type="button" data-sort="dshare" class="on">按份额迁移</button>
     <button type="button" data-sort="ret">按今日涨幅</button>
-    <button type="button" data-sort="trend3">按3日累计</button>
+    <button type="button" data-sort="trend4">按4日累计</button>
   </div>
   <div class="card market" id="market"></div>
   <section class="sec" id="traj-sec">
@@ -148,7 +148,7 @@
 
       function metricOf(row) {
         if (state.sort === 'ret') return typeof row.ret === 'number' ? row.ret : -999;
-        if (state.sort === 'trend3') return trendSum(row);
+        if (state.sort === 'trend4') return trendSum(row);
         return row.dshare;
       }
 
@@ -228,7 +228,7 @@
             <i class="bar" style="width:${width}%;background:${color}"></i>
             <div class="nm"><b>${row.name}${row.parent ? ` <em>${row.parent}</em>` : ''}</b>
               <em>赚钱效应 <span class="${retClass}">${retText}</span>${upText} · 增量 ${signed(row.delta, 1)} 亿</em>
-              <em>近3日 ${trend} · 强度 ${strength}</em></div>
+              <em>前4日 ${trend} · 4日累计 ${signed(trendSum(row), 2)}pp · 强度 ${strength}</em></div>
             <div class="val"><b class="${tone}">${signed(row.dshare, 2)}pp</b>
               <i>昨日全天 ${fmt(row.prev_share, 2)}%</i></div>
           </div>`;
