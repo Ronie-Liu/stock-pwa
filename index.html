@@ -172,6 +172,18 @@
         }).catch(function (err) {
           box.textContent += '\nquote err ' + err.message;
         });
+        setTimeout(function () {
+          try {
+            var wq2 = (typeof watchlistQuotes !== 'undefined' ? watchlistQuotes : []).map(function (item) {
+              return item.code + ':' + item.turnover_ratio;
+            }).join(',');
+            var card2 = document.querySelector('.stock-card');
+            box.textContent += '\nlate watchlistQuotes=' + (wq2 || 'empty')
+              + '\nlate card=' + (card2 ? card2.innerText.replace(/\s+/g, ' ').slice(0, 150) : 'none');
+          } catch (e2) {
+            box.textContent += '\nlate err ' + e2.message;
+          }
+        }, 6000);
       });
     }
   </script>
