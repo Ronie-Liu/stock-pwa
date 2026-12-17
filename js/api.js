@@ -49,7 +49,11 @@ async function loadFreeFloatShares() {
 }
 
 async function refreshFreeFloatShares() {
-  const resp = await fetch(FREE_FLOAT_URL + '?t=' + Date.now(), { cache: 'no-cache' });
+  const options = { cache: 'no-cache' };
+  if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+    options.signal = AbortSignal.timeout(4000);   // 股本表拉取超时就回退官方换手率，不阻塞行情
+  }
+  const resp = await fetch(FREE_FLOAT_URL + '?t=' + Date.now(), options);
   if (!resp.ok) throw new Error('HTTP ' + resp.status);
   const data = await resp.json();
   const shares = data && data.shares ? data.shares : data;
