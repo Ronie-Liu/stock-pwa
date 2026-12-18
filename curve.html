@@ -33,7 +33,14 @@ main{padding:10px 12px 0}
 .legend i b{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;
   vertical-align:middle;background:currentColor}
 .legend i.bar b{width:9px;height:9px;border-radius:2px}
-.hint{font-size:10px;color:#93a1b1;padding:0 8px 4px}
+.ctrlrow{display:flex;align-items:center;gap:8px;padding:2px 8px 3px}
+.mode{font-size:11px;padding:3px 10px;border-radius:999px;background:#e9eef6;color:#2b3b4e;
+  border:1px solid #d8e0ec}
+.mode.on{background:#1e2833;color:#fff;border-color:#1e2833}
+.hint{font-size:10px;color:#93a1b1}
+.readout{font-size:10.5px;color:#4d5d70;padding:2px 10px 6px;line-height:1.45;min-height:30px;
+  border-top:1px solid #f1f4f8}
+.readout b{color:#1e2833}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #eef2f7}
 .stats div{padding:7px 4px;text-align:center;border-right:1px solid #f1f4f8}
 .stats div:last-child{border-right:0}
@@ -53,10 +60,6 @@ li .nm small{display:block;font-size:10.5px;color:#93a1b1}
 li .v{font-size:12px;font-variant-numeric:tabular-nums;text-align:right;min-width:52px}
 li .v small{display:block;font-size:10px;color:#93a1b1}
 .up{color:#d64545}.dn{color:#1c9c6b}.mut{color:#8493a5}
-.tip{position:absolute;pointer-events:none;background:rgba(24,34,48,.92);color:#fff;
-  border-radius:8px;padding:6px 8px;font-size:11px;line-height:1.5;white-space:nowrap;
-  transform:translate(-50%,0);opacity:0;transition:opacity .12s;z-index:3}
-.tip.on{opacity:1}
 .empty{padding:26px 12px;text-align:center;color:#93a1b1;font-size:12px}
 </style>
 </head>
@@ -74,9 +77,12 @@ li .v small{display:block;font-size:10px;color:#93a1b1}
     <div class="chartwrap" id="chartwrap">
       <div class="legend" id="legend"></div>
       <svg id="svg" width="100%" height="300"></svg>
-      <div class="tip" id="tip"></div>
+      <div class="ctrlrow">
+        <span class="mode" id="modeBtn">十字线</span>
+        <span class="hint" id="hintText">单指滑动查看 · 双指缩放 · 双击复位</span>
+      </div>
+      <div class="readout" id="tip">—</div>
     </div>
-    <div class="hint">单指滑动看十字线 · 双指缩放 · 双指拖动平移 · 双击复位</div>
     <div class="stats" id="stats"></div>
   </section>
   <section class="card">
@@ -90,7 +96,8 @@ const LS = 'tcc:';
 const COL = {idx:'#2f6fed', share:'#e08a2e', str:'#d64545', neg:'#1c9b6a'};
 const state = {ver:'', tree:[], stats:{}, dates:[], view:{theme:'',segment:'',subseg:''},
                 sort:'c20', series:null, shown:{idx:1,share:1,str:1}, levels:{},
-                win:null, hover:null, drag:null, pinch:null, geo:null};
+                win:null, hover:null, drag:null, pinch:null, geo:null,
+                mode:(function(){ try{ return localStorage.getItem('tcc:mode')||'cross'; }catch(e){ return 'cross'; } })()};
 
 function lsGet(k){ try{ const s = localStorage.getItem(LS+k); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(LS+k, JSON.stringify(v)); return true; }catch(e){ return false; } }
@@ -206,6 +213,7 @@ function showChart(){
     ['当日强度', fmt3s(st.strd), cls(st.strd)]
   ].map(([t,v,c])=>`<div><em>${t}</em><b class="${c}">${v}</b></div>`).join('');
   renderLegend(); draw();
+  if (state.series && state.series.dates.length) readout(state.series.dates.length-1);
 }
 
 function renderLegend(){
@@ -356,6 +364,14 @@ function zoomAt(factor, clientX){
   clampWin(); draw();
 }
 
+function readout(i){
+  const s = state.series;
+  if (!s || i == null || i < 0 || i >= s.dates.length) return;
+  const tip = document.getElementById('tip');
+  tip.innerHTML = `<b>${s.dates[i]}</b>　等权 ${fmt(s.idx[i])}　份额 ${fmt(s.share[i],2)}%　`
+    + `当日强度 ${fmt3s(s.strd[i])}　额 ${fmt(s.amt[i],1)}亿`;
+}
+
 function showHover(clientX){
   const s = state.series, g = state.geo;
   if (!s || !g) return;
@@ -366,18 +382,25 @@ function showHover(clientX){
   i = clamp(i, Math.ceil(g.i0), Math.floor(g.i1));
   state.hover = i;
   draw();
-  const tip = document.getElementById('tip');
-  tip.innerHTML = `${s.dates[i]}<br>等权 ${fmt(s.idx[i])}　份额 ${fmt(s.share[i],2)}%<br>`
-    + `当日强度 ${fmt3s(s.strd[i])}　额 ${fmt(s.amt[i],1)}亿`;
-  tip.style.left = clamp(x + 8, 64, Math.max(64, wrap.clientWidth - 64)) + 'px';
-  tip.style.top = '34px';
-  tip.classList.add('on');
+  readout(i);
 }
 
 function hideHover(){
   state.hover = null;
-  document.getElementById('tip').classList.remove('on');
   if (state.series) draw();
+}
+
+function setMode(m, save){
+  state.mode = m === 'drag' ? 'drag' : 'cross';
+  const btn = document.getElementById('modeBtn');
+  btn.textContent = state.mode === 'drag' ? '拖动' : '十字线';
+  btn.classList.toggle('on', state.mode === 'drag');
+  document.getElementById('hintText').textContent = state.mode === 'drag'
+    ? '单指拖动平移 · 双指缩放 · 双击复位'
+    : '单指滑动查看 · 双指缩放 · 双击复位';
+  document.getElementById('chartwrap').style.touchAction = state.mode === 'drag' ? 'none' : 'pan-y';
+  if (state.mode === 'drag') hideHover();
+  if (save){ try{ localStorage.setItem('tcc:mode', state.mode); }catch(e){} }
 }
 
 function bindChart(){
@@ -393,7 +416,6 @@ function bindChart(){
   wrap.addEventListener('mousedown', (e)=>{
     if (!state.geo) return;
     state.drag = {x:e.clientX, win:{i0:state.geo.i0, i1:state.geo.i1}};
-    document.getElementById('tip').classList.remove('on');
   });
   window.addEventListener('mousemove', (e)=>{
     if (state.drag && state.geo){
@@ -412,7 +434,7 @@ function bindChart(){
   wrap.addEventListener('mouseleave', ()=>{ if (!state.drag) hideHover(); });
   wrap.addEventListener('dblclick', ()=>{ resetWin(); draw(); });
 
-  // 触屏：单指十字线 / 双指缩放与平移 / 双击复位
+  // 触屏：十字线模式单指滑动查看；拖动模式单指平移；双指缩放；双击复位
   wrap.addEventListener('touchstart', (e)=>{
     if (!state.geo) return;
     if (e.touches.length >= 2){
@@ -423,9 +445,14 @@ function bindChart(){
       const frac = clamp((mid - r.left - 6 - state.geo.x0) / Math.max(1, state.geo.x1-state.geo.x0), 0, 1);
       state.pinch = {d, win:{i0:state.geo.i0, i1:state.geo.i1},
                      anchor: state.geo.i0 + frac * (state.geo.i1-state.geo.i0)};
-      hideHover();
+      state.drag = null; hideHover();
     } else if (e.touches.length === 1){
-      showHover(e.touches[0].clientX);
+      if (state.mode === 'drag'){
+        state.drag = {x:e.touches[0].clientX, win:{i0:state.geo.i0, i1:state.geo.i1}};
+        hideHover();
+      } else {
+        showHover(e.touches[0].clientX);
+      }
     }
   }, {passive:true});
 
@@ -443,13 +470,23 @@ function bindChart(){
       state.hover = null;
       clampWin(); draw();
     } else if (e.touches.length === 1 && !state.pinch){
-      showHover(e.touches[0].clientX);
+      if (state.mode === 'drag' && state.drag && state.geo){
+        e.preventDefault();
+        const dx = e.touches[0].clientX - state.drag.x;
+        const span0 = state.drag.win.i1 - state.drag.win.i0;
+        const shift = -dx / Math.max(1, state.geo.x1-state.geo.x0) * span0;
+        state.win = {i0:state.drag.win.i0 + shift, i1:state.drag.win.i1 + shift};
+        state.hover = null;
+        clampWin(); draw();
+      } else {
+        showHover(e.touches[0].clientX);
+      }
     }
   }, {passive:false});
 
   wrap.addEventListener('touchend', (e)=>{
     if (e.touches.length > 0) return;
-    state.pinch = null;
+    state.pinch = null; state.drag = null;
     hideHover();
     const now = Date.now();
     if (now - lastTap < 300){ resetWin(); draw(); }
@@ -485,6 +522,8 @@ document.getElementById('reload').onclick = ()=>{ lsClear(); load(true); };
 document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) load(false); });
 window.addEventListener('resize', ()=>{ if (state.series) draw(); });
 bindChart();
+setMode(state.mode, false);
+document.getElementById('modeBtn').onclick = ()=>{ setMode(state.mode === 'drag' ? 'cross' : 'drag', true); };
 load(false);
 </script>
 </body>
