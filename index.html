@@ -5,7 +5,7 @@
     // 版本自愈：站点代码更新后，旧缓存/旧 Service Worker 会让手机一直跑老文件，
     // 这里在版本变化时清空缓存并注销 SW，再重载一次拿到新代码。
     (function () {
-      var ver = '20261220b';
+      var ver = '20261221b';
       try {
         if (localStorage.getItem('pwa_purge') === ver) return;
         localStorage.setItem('pwa_purge', ver);
@@ -77,7 +77,7 @@
 
     <!-- Tab 8: 叙事分时（内嵌，5 分钟更新，含 09:30 开盘涨幅） -->
     <div class="page" id="page-segmin" style="padding:0;overflow:hidden;position:relative">
-      <iframe src="segmin.html?embed=1&v=20261221a" title="叙事分时" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
+      <iframe src="segmin.html?embed=1&v=20261221b" title="叙事分时" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
     </div>
 
     <!-- 底部导航 -->
@@ -159,6 +159,6 @@
   <script src="/data/resonance_data.js?v=907221fb04"></script>
   <script src="/js/high_low.js?v=20260910h"></script>
   <script src="/js/app.js?v=20261217f"></script>
-  <div id="app-ver" style="position:fixed;left:6px;bottom:2px;font-size:9px;color:#2b3947;z-index:1">v20261221a</div>
+  <div id="app-ver" style="position:fixed;left:6px;bottom:2px;font-size:9px;color:#2b3947;z-index:1">v20261221b</div>
 </body>
 </html>
