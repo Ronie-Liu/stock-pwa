@@ -25,7 +25,18 @@
     .sum b { font-size: 13px; font-variant-numeric: tabular-nums; }
     .chart { position: relative; flex: 0 0 34vh; min-height: 150px; margin-bottom: 4px;
       border: 1px solid #16202c; border-radius: 8px; background: #0b131c; overflow: hidden; }
-    .chart canvas { display: block; }
+    .chart canvas { display: block; touch-action: none; }
+    .tip { position: absolute; top: 5px; max-width: 64%; padding: 5px 7px; border: 1px solid #1e2c3a;
+      border-radius: 7px; background: rgba(9, 15, 22, .93); color: #dfe6ee; font-size: 10.5px;
+      line-height: 1.5; pointer-events: none; display: none; }
+    .tip.on { display: block; }
+    .tip .hd { margin-bottom: 2px; color: #9fb0c2; font-size: 10px; }
+    .tip .r { display: flex; gap: 6px; }
+    .tip .r .n { flex: 1 1 auto; min-width: 0; max-width: 96px; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap; }
+    .tip .r .v { flex: 0 0 48px; text-align: right; font-variant-numeric: tabular-nums; }
+    .tip .r .s { flex: 0 0 46px; text-align: right; color: #dfe6ee;
+      font-variant-numeric: tabular-nums; }
     .bar { display: flex; gap: 6px; flex: 0 0 auto; margin-bottom: 4px; }
     .bar input { flex: 1 1 auto; min-width: 0; padding: 6px 8px; border: 1px solid #22303f;
       border-radius: 7px; background: #111b26; color: #dfe8f2; font: 12px/1.4 inherit; }
@@ -56,7 +67,7 @@
   <div class="meta" id="meta">加载中…</div>
 </div>
 <div class="sum" id="sum"></div>
-<div class="chart" id="chartWrap"><canvas id="cv"></canvas></div>
+<div class="chart" id="chartWrap"><canvas id="cv"></canvas><div class="tip" id="tip"></div></div>
 <div class="bar">
   <input id="q" placeholder="搜索叙事（模糊匹配，如 量子）" autocomplete="off">
   <button id="refresh" type="button">刷新</button>
@@ -70,7 +81,8 @@
   const BASE = params.get('base') ||
     'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/';
   const HOT = 10;
-  const state = { mode: 'all', index: null, member: null, row: null, seq: 0, query: '' };
+  const state = { mode: 'all', index: null, member: null, row: null, seq: 0, query: '',
+    hover: -1, geo: null };
 
   const $ = (id) => document.getElementById(id);
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -178,6 +190,7 @@
       + (state.mode === 'member' ? ' 只' : ' 个') + '</span>'
       + '<span>' + (state.mode === 'member' ? '红涨幅 · 白强度' : '红涨幅 · 白强度 · 强度前 10 标红') + '</span>';
     draw(view);
+    renderTip(view);
     renderList(rows);
   }
 
@@ -278,6 +291,60 @@
     marks.forEach((i) => {
       if (i < n) g.fillText(times[i], X(i), h - padB + 4);
     });
+
+    state.geo = { padL: padL, padR: padR, n: n, w: w };
+    if (state.hover >= 0 && state.hover < n) {
+      const hx = X(state.hover);
+      g.save();
+      g.strokeStyle = 'rgba(180,200,220,.5)';
+      g.lineWidth = 1;
+      g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(hx, padT); g.lineTo(hx, h - padB); g.stroke();
+      g.setLineDash([]);
+      g.font = '9px -apple-system,sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = '#cfe0ef';
+      g.fillText(times[state.hover], Math.min(w - 14, Math.max(16, hx)), h - padB + 4);
+      hoverRows(view, state.hover).slice(0, 6).forEach((item) => {
+        g.beginPath();
+        g.arc(hx, Y(item.v), 2.6, 0, Math.PI * 2);
+        g.fillStyle = item.v >= 0 ? '#f06372' : '#2c9469';
+        g.fill();
+      });
+      const mv = num(mkt[state.hover]);
+      if (mv !== null) {
+        g.beginPath(); g.arc(hx, Y(mv), 3.2, 0, Math.PI * 2);
+        g.fillStyle = '#fff'; g.fill();
+        g.strokeStyle = '#1c2733'; g.lineWidth = 1.6; g.stroke();
+      }
+      g.restore();
+    }
+  }
+
+  function hoverRows(view, i) {
+    return view.rows.map((row) => ({ row: row, v: num((row.p || [])[i]),
+      st: num((row.st || [])[i]) }))
+      .filter((item) => item.v !== null)
+      .sort((a, b) => b.v - a.v);
+  }
+
+  function renderTip(view) {
+    const tip = $('tip');
+    const i = state.hover;
+    if (i < 0 || !view.times.length) { tip.classList.remove('on'); return; }
+    const items = hoverRows(view, i).slice(0, 6);
+    const mv = num((view.mkt || [])[i]);
+    const left = i < view.times.length / 2;
+    tip.style.left = left ? 'auto' : '6px';
+    tip.style.right = left ? '6px' : 'auto';
+    tip.innerHTML = '<div class="hd">' + view.times[i] + ' · 全A ' + pct(mv)
+      + ' · 前 ' + items.length + '/' + view.rows.length + (state.mode === 'member' ? ' 只' : ' 个')
+      + '</div>'
+      + items.map((item) => '<div class="r">'
+        + '<span class="n ' + tone(item.v) + '">' + item.row.n + '</span>'
+        + '<span class="v ' + tone(item.v) + '">' + pct(item.v) + '</span>'
+        + '<span class="s">' + pct(item.st) + '</span></div>').join('');
+    tip.classList.add('on');
   }
 
   function renderList(rows) {
@@ -322,6 +389,34 @@
     if (state.mode === 'member' && state.row) openMember(state.row); else loadAll();
   });
   $('q').addEventListener('input', (e) => { state.query = e.target.value || ''; paint(); });
+
+  // 手指在图上移动：竖线 + 该时点突出的对象与其数据（手机屏幕小，只列前 6 个）
+  (function bindCrosshair() {
+    const cv = $('cv');
+    let dragging = false;
+    const locate = (ev) => {
+      const geo = state.geo;
+      if (!geo) return;
+      const rect = cv.getBoundingClientRect();
+      const x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left;
+      const ratio = (x - geo.padL) / Math.max(1, geo.w - geo.padL - geo.padR);
+      let i = Math.round(ratio * (geo.n - 1));
+      i = Math.max(0, Math.min(geo.n - 1, i));
+      if (i === state.hover) return;
+      state.hover = i;
+      const view = currentView();
+      draw(view);
+      renderTip(view);
+    };
+    cv.addEventListener('pointerdown', (ev) => {
+      dragging = true;
+      if (cv.setPointerCapture) cv.setPointerCapture(ev.pointerId);
+      locate(ev);
+    });
+    cv.addEventListener('pointermove', (ev) => { if (dragging) locate(ev); });
+    cv.addEventListener('pointerup', () => { dragging = false; });
+    cv.addEventListener('pointercancel', () => { dragging = false; });
+  })();
 
   window.addEventListener('resize', () => { if (state.index || state.member) paint(); });
   document.addEventListener('visibilitychange', () => {
