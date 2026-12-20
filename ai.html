@@ -276,6 +276,17 @@
     }
   }
 
+  // 本页可能嵌在主题页（二层 iframe）里，向上逐层找主应用提供的加自选函数
+  function hostWindow() {
+    let win = window;
+    while (win) {
+      if (typeof win.addStockToWatch === 'function') return win;
+      if (win.parent === win) return null;
+      win = win.parent;
+    }
+    return null;
+  }
+
   document.getElementById('views').addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (button && button.dataset.view !== state.view) switchView(button.dataset.view);
@@ -285,8 +296,8 @@
     box.addEventListener('click', async (event) => {
       const button = event.target.closest('.add');
       if (!button || button.classList.contains('done')) return;
-      const parent = window.parent;
-      if (!parent || typeof parent.addStockToWatch !== 'function') {
+      const parent = hostWindow();
+      if (!parent) {
         button.textContent = '请打开主应用';
         return;
       }

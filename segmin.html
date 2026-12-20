@@ -42,6 +42,11 @@
       border-radius: 7px; background: #111b26; color: #dfe8f2; font: 12px/1.4 inherit; }
     .bar button { flex: 0 0 auto; padding: 6px 12px; border: 1px solid #22303f; border-radius: 7px;
       background: #111b26; color: #9fb0c2; font: 12px/1.4 inherit; }
+    .subtabs { display: flex; flex: 0 0 auto; gap: 2px; padding: 2px; border: 1px solid #22303f;
+      border-radius: 7px; background: #0e1721; }
+    .subtabs button { padding: 5px 8px; border: 0; border-radius: 5px; background: transparent;
+      color: #8b9caf; font: 11px/1.4 inherit; }
+    .subtabs button.on { background: #17242f; color: #d6e8f5; }
     .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
       display: flex; flex-direction: column; gap: 3px; }
     .row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #16202c;
@@ -54,6 +59,12 @@
     .row .st { flex: 0 0 52px; text-align: right; font-size: 11px; color: #dfe6ee;
       font-variant-numeric: tabular-nums; }
     .row .st.hot { color: #f06372; }
+    .row .act { flex: 0 0 auto; padding: 3px 6px; border: 1px solid #22303f; border-radius: 5px;
+      background: #111b26; color: #8b9caf; font: 10px/1.4 inherit; }
+    .row .act.star { border-color: transparent; background: transparent; padding: 0 2px;
+      font-size: 15px; line-height: 1.2; color: #46586d; }
+    .row .act.star.on { color: #f0b45a; }
+    .row .act.done { border-color: #2b4055; background: #14212e; color: #7fb69a; }
     .up { color: #f06372; } .dn { color: #2c9469; } .mut { color: #6f8095; }
     .empty { padding: 18px 10px; text-align: center; color: #55677c; font-size: 11px; }
     .foot { flex: 0 0 auto; margin: 6px 2px 0; color: #42536a; font-size: 9px; line-height: 1.5; }
@@ -69,6 +80,10 @@
 <div class="sum" id="sum"></div>
 <div class="chart" id="chartWrap"><canvas id="cv"></canvas><div class="tip" id="tip"></div></div>
 <div class="bar">
+  <div class="subtabs" id="subtabs">
+    <button type="button" data-tab="all" class="on">全部</button>
+    <button type="button" data-tab="fav">自选</button>
+  </div>
   <input id="q" placeholder="搜索叙事（模糊匹配，如 量子）" autocomplete="off">
   <button id="refresh" type="button">刷新</button>
 </div>
@@ -81,8 +96,29 @@
   const BASE = params.get('base') ||
     'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/';
   const HOT = 10;
-  const state = { mode: 'all', index: null, member: null, row: null, seq: 0, query: '',
+  const state = { mode: 'all', tab: 'all', index: null, member: null, row: null, seq: 0, query: '',
     hover: -1, geo: null };
+
+  const FAV_KEY = 'segmin_favs';
+  let favs = loadFavs();
+
+  function loadFavs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+      return Array.isArray(raw) ? raw.filter((it) => it && it.k) : [];
+    } catch (e) { return []; }
+  }
+
+  function saveFavs() {
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch (e) { /* 隐私模式写入失败可忽略 */ }
+  }
+
+  function isFav(key) {
+    return favs.some((it) => String(it.k) === String(key));
+  }
+
+  const esc = (text) => String(text == null ? '' : text)
+    .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const $ = (id) => document.getElementById(id);
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -151,7 +187,9 @@
                rows: state.member.rows || [], unit: '只' };
     }
     const data = state.index || { rows: [] };
-    return { times: data.times || [], mkt: data.mkt || [], rows: data.rows || [], unit: '个' };
+    let rows = data.rows || [];
+    if (state.tab === 'fav') rows = rows.filter((row) => isFav(row.k));
+    return { times: data.times || [], mkt: data.mkt || [], rows: rows, unit: '个' };
   }
 
   function filtered(rows) {
@@ -175,10 +213,16 @@
       $('sub').textContent = '成分股分时 · ' + view.rows.length + ' 只';
       $('q').placeholder = '搜索成分股名称或代码';
     } else {
-      $('title').firstChild.nodeValue = '叙事分时';
-      $('sub').textContent = '当日 · 5 分钟';
-      $('q').placeholder = '搜索叙事（模糊匹配，如 量子）';
+      const favTab = state.tab === 'fav';
+      $('title').firstChild.nodeValue = favTab ? '自选叙事' : '叙事分时';
+      $('sub').textContent = favTab
+        ? '当日 · 5 分钟 · ' + view.rows.length + ' 个自选'
+        : '当日 · 5 分钟';
+      $('q').placeholder = favTab
+        ? '搜索叙事并点 ☆ 加入自选'
+        : '搜索叙事（模糊匹配，如 量子）';
     }
+    $('subtabs').hidden = state.mode === 'member';
     const day = (state.mode === 'member' ? state.member.date : (state.index || {}).date) || '';
     const updated = (state.index || {}).updated || '';
     setMeta([day, updated ? updated + ' 更新' : ''].filter(Boolean).join(' · ') || '—');
@@ -348,10 +392,16 @@
   }
 
   function renderList(rows) {
-    const view = currentView();
     const box = $('list');
+    const member = state.mode === 'member';
+    // 自选页搜索结果：把未收藏的叙事也列出来，点 ☆ 直接加入
+    if (!member && state.tab === 'fav' && state.query.trim()) {
+      const q = state.query.trim();
+      rows = ((state.index || {}).rows || []).filter((row) => ((row.n || '') + (row.t || '')).indexOf(q) >= 0);
+    }
     if (!rows.length) {
-      box.innerHTML = '<div class="empty">没有匹配的结果</div>';
+      box.innerHTML = '<div class="empty">' + (member ? '没有匹配的成分股'
+        : (state.tab === 'fav' ? '自选叙事为空：在叙事上点 ☆，或搜索后加入' : '没有匹配的结果')) + '</div>';
       return;
     }
     const ranked = rows.slice().sort((a, b) => {
@@ -362,27 +412,115 @@
     box.innerHTML = rows.map((row) => {
       const v = lastOf(row.p);
       const st = lastOf(row.st);
-      const name = state.mode === 'member' ? row.n : row.n;
-      const sub = state.mode === 'member' ? row.c : row.t;
-      const cls = state.mode === 'member' ? '' : ' tap';
-      return '<div class="row' + cls + '" data-f="' + (row.f === undefined ? '' : row.f) + '">'
-        + '<div class="nm">' + name + '<small>' + (sub || '') + '</small></div>'
+      const hotCls = 'st' + (hot.has(row) ? ' hot' : '');
+      if (member) {
+        return '<div class="row tap" data-c="' + esc(row.c) + '" data-n="' + esc(row.n) + '">'
+          + '<div class="nm">' + esc(row.n) + '<small>' + esc(row.c) + '</small></div>'
+          + '<div class="v ' + tone(v) + '">' + pct(v) + '</div>'
+          + '<div class="' + hotCls + '">' + pct(st) + '</div>'
+          + '<button class="act add" type="button" data-code="' + esc(row.c) + '" data-name="' + esc(row.n) + '">＋自选</button>'
+          + '</div>';
+      }
+      const on = isFav(row.k);
+      return '<div class="row tap" data-f="' + (row.f === undefined ? '' : esc(row.f)) + '" data-k="' + esc(row.k) + '">'
+        + '<div class="nm">' + esc(row.n) + '<small>' + esc(row.t) + '</small></div>'
         + '<div class="v ' + tone(v) + '">' + pct(v) + '</div>'
-        + '<div class="st' + (hot.has(row) ? ' hot' : '') + '">' + pct(st) + '</div>'
+        + '<div class="' + hotCls + '">' + pct(st) + '</div>'
+        + '<button class="act star' + (on ? ' on' : '') + '" type="button" data-fav="' + esc(row.k) + '">'
+        + (on ? '★' : '☆') + '</button>'
         + '</div>';
     }).join('');
-    if (state.mode === 'all') {
-      box.querySelectorAll('.row').forEach((el) => {
-        el.addEventListener('click', () => {
-          const f = el.dataset.f;
-          if (f === '') return;
-          const row = (state.index.rows || []).find((item) => String(item.f) === String(f));
-          if (row) openMember(row);
-        });
-      });
-    }
-    void view;
   }
+
+  // 行内按钮：☆ 收藏叙事 / ＋自选（成分股）；行点击：下钻叙事、看个股详情
+  $('list').addEventListener('click', (event) => {
+    const star = event.target.closest('.act.star');
+    if (star) { event.stopPropagation(); toggleFav(star.dataset.fav); return; }
+    const add = event.target.closest('.act.add');
+    if (add) { event.stopPropagation(); addWatch(add); return; }
+    const row = event.target.closest('.row');
+    if (!row) return;
+    if (state.mode === 'member') { openStock(row.dataset.c, row.dataset.n); return; }
+    const f = row.dataset.f;
+    if (!f) return;
+    const found = ((state.index || {}).rows || []).find((item) => String(item.f) === String(f));
+    if (found) openMember(found);
+  });
+
+  function toggleFav(key) {
+    if (!key) return;
+    const idx = favs.findIndex((it) => String(it.k) === String(key));
+    if (idx >= 0) {
+      favs.splice(idx, 1);
+    } else {
+      const row = ((state.index || {}).rows || []).find((item) => String(item.k) === String(key));
+      favs.push({ k: String(key), n: (row && row.n) || String(key) });
+    }
+    saveFavs();
+    paint();
+  }
+
+  // 主应用内的加自选函数（segmin 在 index.html 的 iframe 里，向父窗口找）
+  function hostFn(name) {
+    let win = window;
+    while (win) {
+      if (typeof win[name] === 'function') return win[name];
+      if (win.parent === win) break;
+      win = win.parent;
+    }
+    return null;
+  }
+
+  async function addWatch(button) {
+    if (button.classList.contains('done')) return;
+    const fn = hostFn('addStockToWatch');
+    if (!fn) { button.textContent = '仅APP'; return; }
+    button.disabled = true;
+    try {
+      const result = await fn(button.dataset.code, button.dataset.name);
+      if (result === 'ok' || result === 'exists') {
+        button.classList.add('done');
+        button.textContent = result === 'ok' ? '已加入' : '已在';
+      }
+    } catch (e) {
+      button.textContent = '失败';
+    }
+    button.disabled = false;
+  }
+
+  // 个股详情（当日分时 + 近 60 日 K 线），与自选股点开的同一个页面
+  function openStock(code, name) {
+    if (!code) return;
+    closeStock();
+    const box = document.createElement('div');
+    box.id = 'stock-popup';
+    box.style.cssText = 'position:fixed;inset:0;z-index:300;background:#0a0f16;';
+    box.innerHTML = '<iframe src="/popup.html?code=' + encodeURIComponent(code)
+      + '&name=' + encodeURIComponent(name || '') + '&v=20261221a"'
+      + ' style="width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>';
+    document.body.appendChild(box);
+  }
+
+  function closeStock() {
+    const box = $('stock-popup');
+    if (box) box.remove();
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'stockPopClose') closeStock();
+  });
+
+  $('subtabs').addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button || button.dataset.tab === state.tab) return;
+    state.tab = button.dataset.tab;
+    state.mode = 'all';
+    state.member = null;
+    state.row = null;
+    state.hover = -1;
+    $('subtabs').querySelectorAll('button').forEach((node) => node.classList.toggle('on', node === button));
+    paint();
+  });
 
   $('back').addEventListener('click', () => { state.mode = 'all'; state.member = null; state.row = null; paint(); });
   $('refresh').addEventListener('click', () => {

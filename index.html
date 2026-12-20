@@ -5,7 +5,7 @@
     // 版本自愈：站点代码更新后，旧缓存/旧 Service Worker 会让手机一直跑老文件，
     // 这里在版本变化时清空缓存并注销 SW，再重载一次拿到新代码。
     (function () {
-      var ver = '20261220a';
+      var ver = '20261220b';
       try {
         if (localStorage.getItem('pwa_purge') === ver) return;
         localStorage.setItem('pwa_purge', ver);
@@ -55,7 +55,7 @@
 
     <!-- Tab 4: 主题热力（内嵌，含板块排名子页） -->
     <div class="page" id="page-theme" style="padding:0;overflow:hidden;position:relative">
-      <iframe src="theme.html?embed=1&v=20261217a" title="主题多空热力" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
+      <iframe src="theme.html?embed=1&v=20261221a" title="主题多空热力" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
     </div>
 
     <!-- Tab 4b: 资金潮汐（内嵌，5 分钟份额迁移） -->
@@ -63,10 +63,7 @@
       <iframe src="capital.html?embed=1&v=20261217b" title="资金潮汐" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
     </div>
 
-    <!-- Tab 5: AI硬件链（内嵌，5 分钟更新） -->
-    <div class="page" id="page-ai" style="padding:0;overflow:hidden;position:relative">
-      <iframe src="ai.html?embed=1&v=20261210b" title="AI硬件链" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
-    </div>
+    <!-- Tab 5: AI硬件链已并入主题页子页（theme.html 内「AI链」） -->
 
     <!-- Tab 6: 异动拉升（内嵌，每 30 分钟一轮） -->
     <div class="page" id="page-surge" style="padding:0;overflow:hidden;position:relative">
@@ -80,7 +77,7 @@
 
     <!-- Tab 8: 叙事分时（内嵌，5 分钟更新，含 09:30 开盘涨幅） -->
     <div class="page" id="page-segmin" style="padding:0;overflow:hidden;position:relative">
-      <iframe src="segmin.html?embed=1&v=20261220a" title="叙事分时" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
+      <iframe src="segmin.html?embed=1&v=20261221a" title="叙事分时" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
     </div>
 
     <!-- 底部导航 -->
@@ -133,13 +130,6 @@
         </svg>
         <span>周期</span>
       </button>
-      <button class="nav-item" data-tab="ai">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="7" y="7" width="10" height="10" rx="2"/>
-          <path d="M4 10h3M4 14h3M17 10h3M17 14h3M10 4v3M14 4v3M10 17v3M14 17v3"/>
-        </svg>
-        <span>AI链</span>
-      </button>
       <button class="nav-item" data-tab="segmin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M3 17l5-6 4 4 4-7 5 5"/>
@@ -169,6 +159,6 @@
   <script src="/data/resonance_data.js?v=907221fb04"></script>
   <script src="/js/high_low.js?v=20260910h"></script>
   <script src="/js/app.js?v=20261217f"></script>
-  <div id="app-ver" style="position:fixed;left:6px;bottom:2px;font-size:9px;color:#2b3947;z-index:1">v20261218b</div>
+  <div id="app-ver" style="position:fixed;left:6px;bottom:2px;font-size:9px;color:#2b3947;z-index:1">v20261221a</div>
 </body>
 </html>
