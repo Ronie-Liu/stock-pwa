@@ -5,7 +5,7 @@
     // 版本自愈：站点代码更新后，旧缓存/旧 Service Worker 会让手机一直跑老文件，
     // 这里在版本变化时清空缓存并注销 SW，再重载一次拿到新代码。
     (function () {
-      var ver = '20261217x';
+      var ver = '20261220a';
       try {
         if (localStorage.getItem('pwa_purge') === ver) return;
         localStorage.setItem('pwa_purge', ver);
@@ -78,9 +78,9 @@
       <iframe src="cycle.html?embed=1&v=20261217b" title="周期汇总" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
     </div>
 
-    <!-- Tab 8: 概念题材库（内嵌，支持模糊搜索） -->
-    <div class="page" id="page-concepts" style="padding:0;overflow:hidden;position:relative">
-      <iframe src="concept.html?embed=1&v=20261210b" title="概念题材库" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
+    <!-- Tab 8: 叙事分时（内嵌，5 分钟更新，含 09:30 开盘涨幅） -->
+    <div class="page" id="page-segmin" style="padding:0;overflow:hidden;position:relative">
+      <iframe src="segmin.html?embed=1&v=20261220a" title="叙事分时" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
     </div>
 
     <!-- 底部导航 -->
@@ -140,12 +140,12 @@
         </svg>
         <span>AI链</span>
       </button>
-      <button class="nav-item" data-tab="concepts">
+      <button class="nav-item" data-tab="segmin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5V5.5z"/>
-          <path d="M20 18v3H6.5A2.5 2.5 0 014 18.5"/>
+          <path d="M3 17l5-6 4 4 4-7 5 5"/>
+          <path d="M3 21h18"/>
         </svg>
-        <span>题材库</span>
+        <span>叙事分时</span>
       </button>
     </nav>
   </div>

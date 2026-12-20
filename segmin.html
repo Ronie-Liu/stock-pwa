@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0f16">
+  <title>叙事分时</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; background: #0a0f16; color: #dfe8f2;
+      font: 12px/1.5 "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body { display: flex; flex-direction: column; overflow: hidden;
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+    .head { display: flex; align-items: baseline; gap: 8px; flex: 0 0 auto; }
+    .title { font-size: 15px; font-weight: 600; min-width: 0; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap; }
+    .title small { margin-left: 4px; color: #5b6c80; font-size: 10px; font-weight: 400; }
+    .head .meta { margin-left: auto; color: #5b6c80; font-size: 10px; flex: 0 0 auto; }
+    .back { flex: 0 0 auto; padding: 2px 9px; border: 1px solid #2b4055; border-radius: 6px;
+      background: #14212e; color: #cfe0ef; font: 11px/1.5 inherit; }
+    .back[hidden] { display: none; }
+    .sum { display: flex; gap: 10px; align-items: baseline; margin: 2px 0 4px; flex: 0 0 auto;
+      color: #7d93a8; font-size: 10px; }
+    .sum b { font-size: 13px; font-variant-numeric: tabular-nums; }
+    .chart { position: relative; flex: 0 0 34vh; min-height: 150px; margin-bottom: 4px;
+      border: 1px solid #16202c; border-radius: 8px; background: #0b131c; overflow: hidden; }
+    .chart canvas { display: block; }
+    .bar { display: flex; gap: 6px; flex: 0 0 auto; margin-bottom: 4px; }
+    .bar input { flex: 1 1 auto; min-width: 0; padding: 6px 8px; border: 1px solid #22303f;
+      border-radius: 7px; background: #111b26; color: #dfe8f2; font: 12px/1.4 inherit; }
+    .bar button { flex: 0 0 auto; padding: 6px 12px; border: 1px solid #22303f; border-radius: 7px;
+      background: #111b26; color: #9fb0c2; font: 12px/1.4 inherit; }
+    .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      display: flex; flex-direction: column; gap: 3px; }
+    .row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #16202c;
+      border-radius: 6px; background: #0b131c; }
+    .row.tap:active { background: #12202c; }
+    .row .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; color: #cfdcea; font-size: 12px; }
+    .row .nm small { display: block; color: #55677c; font-size: 9px; }
+    .row .v { flex: 0 0 54px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .row .st { flex: 0 0 52px; text-align: right; font-size: 11px; color: #dfe6ee;
+      font-variant-numeric: tabular-nums; }
+    .row .st.hot { color: #f06372; }
+    .up { color: #f06372; } .dn { color: #2c9469; } .mut { color: #6f8095; }
+    .empty { padding: 18px 10px; text-align: center; color: #55677c; font-size: 11px; }
+    .foot { flex: 0 0 auto; margin: 6px 2px 0; color: #42536a; font-size: 9px; line-height: 1.5; }
+    .err { color: #f06372; }
+  </style>
+</head>
+<body>
+<div class="head">
+  <button class="back" id="back" type="button" hidden>← 叙事</button>
+  <div class="title" id="title">叙事分时<small id="sub">当日 · 5 分钟</small></div>
+  <div class="meta" id="meta">加载中…</div>
+</div>
+<div class="sum" id="sum"></div>
+<div class="chart" id="chartWrap"><canvas id="cv"></canvas></div>
+<div class="bar">
+  <input id="q" placeholder="搜索叙事（模糊匹配，如 量子）" autocomplete="off">
+  <button id="refresh" type="button">刷新</button>
+</div>
+<div class="list" id="list"></div>
+<p class="foot">09:30 为开盘涨幅；强度 =（当日累计成交额 − 上一交易日同时段）÷ 自由流通市值。数据每 5 分钟更新。</p>
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  if (params.get('embed') === '1') document.body.classList.add('embed');
+  const BASE = params.get('base') ||
+    'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/';
+  const HOT = 10;
+  const state = { mode: 'all', index: null, member: null, row: null, seq: 0, query: '' };
+
+  const $ = (id) => document.getElementById(id);
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const lastOf = (arr) => {
+    for (let i = (arr || []).length - 1; i >= 0; i -= 1) {
+      const v = num(arr[i]);
+      if (v !== null) return v;
+    }
+    return null;
+  };
+  const pct = (v, digits) => (v === null ? '—' : (v > 0 ? '+' : '') + v.toFixed(digits === undefined ? 2 : digits) + '%');
+  const tone = (v) => (v === null ? 'mut' : (v > 0 ? 'up' : (v < 0 ? 'dn' : 'mut')));
+
+  function setMeta(text, bad) {
+    $('meta').textContent = text;
+    $('meta').className = 'meta' + (bad ? ' err' : '');
+  }
+
+  function fetchJSON(url) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    return fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now(),
+      { cache: 'no-store', signal: ctrl.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .finally(() => clearTimeout(timer));
+  }
+
+  function loadAll() {
+    const mine = ++state.seq;
+    return fetchJSON(BASE + 'segmin5.json').then((data) => {
+      if (mine !== state.seq) return;
+      if (!data || !Array.isArray(data.rows) || !data.rows.length) throw new Error('当日暂无分时数据');
+      state.index = data;
+      state.mode = 'all';
+      state.member = null;
+      state.row = null;
+      paint();
+    }).catch((err) => {
+      if (mine !== state.seq) return;
+      setMeta('加载失败：' + (err.name === 'AbortError' ? '超时' : err.message), true);
+    });
+  }
+
+  function openMember(row) {
+    const mine = ++state.seq;
+    state.row = row;
+    setMeta('加载成分股…');
+    return fetchJSON(BASE + 'segmin5/' + row.f + '.json').then((data) => {
+      if (mine !== state.seq) return;
+      if (!data || !Array.isArray(data.rows)) throw new Error('该叙事暂无成分股分时');
+      state.member = data;
+      state.mode = 'member';
+      paint();
+    }).catch((err) => {
+      if (mine !== state.seq) return;
+      setMeta('加载失败：' + (err.name === 'AbortError' ? '超时' : err.message), true);
+    });
+  }
+
+  function currentView() {
+    if (state.mode === 'member' && state.member) {
+      return { times: state.member.times || [], mkt: state.member.mkt || [],
+               rows: state.member.rows || [], unit: '只' };
+    }
+    const data = state.index || { rows: [] };
+    return { times: data.times || [], mkt: data.mkt || [], rows: data.rows || [], unit: '个' };
+  }
+
+  function filtered(rows) {
+    const q = state.query.trim();
+    if (!q) return rows;
+    return rows.filter((row) => {
+      const text = state.mode === 'member'
+        ? (row.n || '') + (row.c || '')
+        : (row.n || '') + (row.t || '');
+      return text.indexOf(q) >= 0;
+    });
+  }
+
+  function paint() {
+    const view = currentView();
+    const rows = filtered(view.rows);
+    $('back').hidden = state.mode !== 'member';
+    if (state.mode === 'member') {
+      const parts = String((state.member && state.member.k) || '').split('|');
+      $('title').firstChild.nodeValue = parts.length > 1 ? parts[parts.length - 1] : (parts[0] || '成分股');
+      $('sub').textContent = '成分股分时 · ' + view.rows.length + ' 只';
+      $('q').placeholder = '搜索成分股名称或代码';
+    } else {
+      $('title').firstChild.nodeValue = '叙事分时';
+      $('sub').textContent = '当日 · 5 分钟';
+      $('q').placeholder = '搜索叙事（模糊匹配，如 量子）';
+    }
+    const day = (state.mode === 'member' ? state.member.date : (state.index || {}).date) || '';
+    const updated = (state.index || {}).updated || '';
+    setMeta([day, updated ? updated + ' 更新' : ''].filter(Boolean).join(' · ') || '—');
+
+    const mktLast = lastOf(view.mkt);
+    const up = view.rows.filter((row) => { const v = lastOf(row.p); return v !== null && v > 0; }).length;
+    $('sum').innerHTML = '<span>全A</span><b class="' + tone(mktLast) + '">' + pct(mktLast) + '</b>'
+      + '<span>' + (state.mode === 'member' ? '上涨 ' : '上涨 ') + up + '/' + view.rows.length
+      + (state.mode === 'member' ? ' 只' : ' 个') + '</span>'
+      + '<span>' + (state.mode === 'member' ? '红涨幅 · 白强度' : '红涨幅 · 白强度 · 强度前 10 标红') + '</span>';
+    draw(view);
+    renderList(rows);
+  }
+
+  function draw(view) {
+    const box = $('chartWrap');
+    const cv = $('cv');
+    const dpr = window.devicePixelRatio || 1;
+    const w = box.clientWidth;
+    const h = box.clientHeight;
+    if (!w || !h) return;
+    cv.width = w * dpr;
+    cv.height = h * dpr;
+    cv.style.width = w + 'px';
+    cv.style.height = h + 'px';
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const padL = 34, padR = 8, padT = 8, padB = 16;
+    const times = view.times;
+    const n = times.length || 1;
+    const rows = view.rows;
+    const mkt = view.mkt || [];
+    let lo = 0, hi = 0;
+    const scan = (v) => { if (v !== null && Math.abs(v) <= 31) { if (v < lo) lo = v; if (v > hi) hi = v; } };
+    rows.forEach((row) => (row.p || []).forEach((v) => scan(num(v))));
+    mkt.forEach((v) => scan(num(v)));
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const pad = (hi - lo) * 0.08 || 1;
+    lo -= pad; hi += pad;
+    const X = (i) => padL + (w - padL - padR) * (i / Math.max(1, n - 1));
+    const Y = (v) => (h - padB) - (h - padB - padT) * ((v - lo) / (hi - lo));
+
+    g.font = '10px -apple-system,sans-serif';
+    g.textBaseline = 'middle';
+    for (let k = 0; k <= 3; k += 1) {
+      const value = hi - (hi - lo) * k / 3;
+      const yy = padT + (h - padT - padB) * k / 3;
+      g.strokeStyle = '#131d28';
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(padL, yy); g.lineTo(w - padR, yy); g.stroke();
+      g.fillStyle = '#4f6075';
+      g.textAlign = 'right';
+      g.fillText(value.toFixed(1), padL - 4, yy);
+    }
+    if (lo < 0 && hi > 0) {
+      g.strokeStyle = '#243343';
+      g.beginPath(); g.moveTo(padL, Y(0)); g.lineTo(w - padR, Y(0)); g.stroke();
+    }
+
+    const ranked = rows.map((row) => ({ row, v: lastOf(row.p) }))
+      .filter((item) => item.v !== null)
+      .sort((a, b) => b.v - a.v);
+    const topSet = new Set(rows.length > 12 ? ranked.slice(0, 6).map((item) => item.row) : rows);
+    rows.forEach((row) => {
+      const last = lastOf(row.p);
+      const hot = topSet.has(row);
+      const color = last === null ? 'rgba(120,140,165,.18)'
+        : (last >= 0 ? (hot ? 'rgba(240,99,114,.85)' : 'rgba(240,99,114,.16)')
+          : (hot ? 'rgba(44,148,105,.85)' : 'rgba(44,148,105,.16)'));
+      g.strokeStyle = color;
+      g.lineWidth = hot ? 1.3 : 1;
+      g.beginPath();
+      let open = false;
+      (row.p || []).forEach((v, i) => {
+        const value = num(v);
+        if (value === null) { open = false; return; }
+        if (open) g.lineTo(X(i), Y(value)); else { g.moveTo(X(i), Y(value)); open = true; }
+      });
+      g.stroke();
+    });
+
+    const points = [];
+    mkt.forEach((v, i) => { const value = num(v); if (value !== null) points.push([X(i), Y(value)]); });
+    if (points.length) {
+      g.save();
+      g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(255,255,255,.9)';
+      g.lineWidth = 4;
+      g.beginPath(); points.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))); g.stroke();
+      g.strokeStyle = '#1c2733';
+      g.lineWidth = 2;
+      g.setLineDash([6, 3]);
+      g.beginPath(); points.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))); g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = '#9fb0c2';
+      g.font = '9px -apple-system,sans-serif';
+      g.textAlign = 'left';
+      g.fillText('全A', Math.min(w - 16, points[points.length - 1][0] + 3),
+        points[points.length - 1][1] - 7);
+      g.restore();
+    }
+
+    const marks = [0, 12, 24, 36, 48];
+    g.fillStyle = '#4f6075';
+    g.font = '9px -apple-system,sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    marks.forEach((i) => {
+      if (i < n) g.fillText(times[i], X(i), h - padB + 4);
+    });
+  }
+
+  function renderList(rows) {
+    const view = currentView();
+    const box = $('list');
+    if (!rows.length) {
+      box.innerHTML = '<div class="empty">没有匹配的结果</div>';
+      return;
+    }
+    const ranked = rows.slice().sort((a, b) => {
+      const sa = lastOf(a.st), sb = lastOf(b.st);
+      return (sb === null ? -99 : sb) - (sa === null ? -99 : sa);
+    });
+    const hot = new Set(ranked.slice(0, HOT).map((row) => row));
+    box.innerHTML = rows.map((row) => {
+      const v = lastOf(row.p);
+      const st = lastOf(row.st);
+      const name = state.mode === 'member' ? row.n : row.n;
+      const sub = state.mode === 'member' ? row.c : row.t;
+      const cls = state.mode === 'member' ? '' : ' tap';
+      return '<div class="row' + cls + '" data-f="' + (row.f === undefined ? '' : row.f) + '">'
+        + '<div class="nm">' + name + '<small>' + (sub || '') + '</small></div>'
+        + '<div class="v ' + tone(v) + '">' + pct(v) + '</div>'
+        + '<div class="st' + (hot.has(row) ? ' hot' : '') + '">' + pct(st) + '</div>'
+        + '</div>';
+    }).join('');
+    if (state.mode === 'all') {
+      box.querySelectorAll('.row').forEach((el) => {
+        el.addEventListener('click', () => {
+          const f = el.dataset.f;
+          if (f === '') return;
+          const row = (state.index.rows || []).find((item) => String(item.f) === String(f));
+          if (row) openMember(row);
+        });
+      });
+    }
+    void view;
+  }
+
+  $('back').addEventListener('click', () => { state.mode = 'all'; state.member = null; state.row = null; paint(); });
+  $('refresh').addEventListener('click', () => {
+    if (state.mode === 'member' && state.row) openMember(state.row); else loadAll();
+  });
+  $('q').addEventListener('input', (e) => { state.query = e.target.value || ''; paint(); });
+
+  window.addEventListener('resize', () => { if (state.index || state.member) paint(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') loadAll();
+  });
+  setInterval(loadAll, 300000);
+
+  loadAll();
+})();
+</script>
+</body>
+</html>
