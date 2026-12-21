@@ -20,8 +20,8 @@
     .back { flex: 0 0 auto; padding: 2px 9px; border: 1px solid #2b4055; border-radius: 6px;
       background: #14212e; color: #cfe0ef; font: 11px/1.5 inherit; }
     .back[hidden] { display: none; }
-    .sum { display: flex; gap: 10px; align-items: baseline; margin: 2px 0 4px; flex: 0 0 auto;
-      color: #7d93a8; font-size: 10px; }
+    .sum { display: flex; gap: 4px 10px; align-items: baseline; margin: 2px 0 4px; flex: 0 0 auto;
+      flex-wrap: wrap; color: #7d93a8; font-size: 10px; }
     .sum b { font-size: 13px; font-variant-numeric: tabular-nums; }
     .chart { position: relative; flex: 0 0 34vh; min-height: 150px; margin-bottom: 4px;
       border: 1px solid #16202c; border-radius: 8px; background: #0b131c; overflow: hidden; }
@@ -150,6 +150,47 @@
   const esc = (text) => String(text == null ? '' : text)
     .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+  // 采集器偶尔会漏掉 5 分钟批次：缺口用前一个观测值延续，避免曲线断成点；
+  // 原始序列仍保留，浮层里对“延续值”加标记，不伪装成真实采集。
+  function fillSeries(arr) {
+    const out = [];
+    let prev = null;
+    (arr || []).forEach((v) => {
+      const value = num(v);
+      if (value !== null) prev = value;
+      out.push(prev);
+    });
+    return out;
+  }
+
+  function withFill(rows) {
+    (rows || []).forEach((row) => {
+      if (!row.pf) row.pf = fillSeries(row.p);
+      if (!row.sf) row.sf = fillSeries(row.st);
+    });
+    return rows;
+  }
+
+  // 返回“整段都没有采集数据”的时点下标（末个有值之后算未到，不计缺失）
+  function missingSlots(view) {
+    const rows = view.rows || [];
+    const times = view.times || [];
+    let end = -1;
+    rows.forEach((row) => (row.p || []).forEach((v, i) => {
+      if (num(v) !== null && i > end) end = i;
+    }));
+    (view.mkt || []).forEach((v, i) => { if (num(v) !== null && i > end) end = i; });
+    if (end < 0) return [];
+    if (!rows.length) return [];
+    const miss = [];
+    for (let i = 0; i <= end && i < times.length; i += 1) {
+      // 只要这一时点所有对象都没有采集值，就算缺（全A 另有来源，有值也不代表本页有数据）
+      const has = rows.some((row) => num((row.p || [])[i]) !== null);
+      if (!has) miss.push(i);
+    }
+    return miss;
+  }
+
   function setMeta(text, bad) {
     $('meta').textContent = text;
     $('meta').className = 'meta' + (bad ? ' err' : '');
@@ -227,7 +268,7 @@
   function currentView() {
     if (state.mode === 'member' && state.member) {
       return { times: state.member.times || [], mkt: state.member.mkt || [],
-               rows: state.member.rows || [], member: true };
+               rows: withFill(state.member.rows || []), member: true };
     }
     const base = state.indexes[state.tab] || state.indexes.seg || {};
     let rows = [];
@@ -240,7 +281,7 @@
     } else {
       rows = ((state.indexes[state.tab] || {}).rows || []).slice();
     }
-    return { times: base.times || [], mkt: base.mkt || [], rows: rows, member: false };
+    return { times: base.times || [], mkt: base.mkt || [], rows: withFill(rows), member: false };
   }
 
   function matchRow(row, q) {
@@ -293,9 +334,12 @@
     const up = view.rows.filter((row) => { const v = lastOf(row.p); return v !== null && v > 0; }).length;
     const hint = member ? '红涨幅 · 白强度'
       : (state.tab === 'fav' ? '主题粗 / 叙事中 / 支线细' : '红涨幅 · 白强度 · 强度前 10 标红');
+    const miss = missingSlots(view);
     $('sum').innerHTML = '<span>全A</span><b class="' + tone(mktLast) + '">' + pct(mktLast) + '</b>'
       + '<span>上涨 ' + up + '/' + view.rows.length + (member ? ' 只' : ' 项') + '</span>'
-      + '<span>' + hint + '</span>';
+      + (miss.length
+        ? '<span class="err">缺 ' + miss.length + ' 个时点（前值延续）</span>'
+        : '<span>' + hint + '</span>');
     draw(view);
     renderTip(view);
     renderList(rows, view);
@@ -363,7 +407,7 @@
       g.lineWidth = hot ? base + 0.4 : base;
       g.beginPath();
       let open = false;
-      (row.p || []).forEach((v, i) => {
+      (row.pf || row.p || []).forEach((v, i) => {
         const value = num(v);
         if (value === null) { open = false; return; }
         if (open) g.lineTo(X(i), Y(value)); else { g.moveTo(X(i), Y(value)); open = true; }
@@ -431,8 +475,10 @@
   }
 
   function hoverRows(view, i) {
-    return view.rows.map((row) => ({ row: row, v: num((row.p || [])[i]),
-      st: num((row.st || [])[i]) }))
+    return view.rows.map((row) => ({ row: row,
+      v: num((row.pf || row.p || [])[i]),
+      st: num((row.sf || row.st || [])[i]),
+      filled: num((row.p || [])[i]) === null }))
       .filter((item) => item.v !== null)
       .sort((a, b) => b.v - a.v);
   }
@@ -446,12 +492,14 @@
     const left = i < view.times.length / 2;
     tip.style.left = left ? 'auto' : '6px';
     tip.style.right = left ? '6px' : 'auto';
+    const anyFilled = items.some((item) => item.filled);
     tip.innerHTML = '<div class="hd">' + view.times[i] + ' · 全A ' + pct(mv)
       + ' · 前 ' + items.length + '/' + view.rows.length + (view.member ? ' 只' : ' 项')
+      + (anyFilled ? ' · * 为前一观测值' : '')
       + '</div>'
       + items.map((item) => '<div class="r">'
         + '<span class="n ' + tone(item.v) + '">' + esc(item.row.n) + '</span>'
-        + '<span class="v ' + tone(item.v) + '">' + pct(item.v) + '</span>'
+        + '<span class="v ' + tone(item.v) + '">' + pct(item.v) + (item.filled ? '*' : '') + '</span>'
         + '<span class="s">' + pct(item.st) + '</span></div>').join('');
     tip.classList.add('on');
   }
