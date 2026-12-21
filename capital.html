@@ -90,7 +90,8 @@
     <button type="button" data-universe="concept">概念（弱中以上）</button>
   </div>
   <div class="chips" id="sorts">
-    <button type="button" data-sort="dshare" class="on">按份额迁移</button>
+    <button type="button" data-sort="strength" class="on">按强度</button>
+    <button type="button" data-sort="dshare">按份额迁移</button>
     <button type="button" data-sort="ret">按今日涨幅</button>
     <button type="button" data-sort="trend4">按4日累计</button>
   </div>
@@ -135,7 +136,7 @@
   <script>
     (function () {
       const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/capital_';
-      const state = { universe: 'theme', sort: 'dshare', data: null,
+      const state = { universe: 'theme', sort: 'strength', data: null,
                       expanded: { inflow: false, outflow: false },
                       sheetKey: null, sheetSort: 'ret', sheetRows: [], sheetTime: '' };
       const fmt = (value, digits = 2) => (value === null || value === undefined || isNaN(value))
@@ -145,6 +146,7 @@
       const limit = 10;
 
       function metricOf(row) {
+        if (state.sort === 'strength') return typeof row.strength === 'number' ? row.strength : -999;
         if (state.sort === 'ret') return typeof row.ret === 'number' ? row.ret : -999;
         if (state.sort === 'trend4') return typeof row.cum_delta === 'number' ? row.cum_delta : -999;
         return row.dshare;

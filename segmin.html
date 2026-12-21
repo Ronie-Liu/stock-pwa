@@ -673,7 +673,13 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') reload(false);
   });
-  setInterval(() => reload(false), 300000);
+  // 开盘前后（09:20~09:35）每分钟刷新：09:25 竞价结束后 09:26 就能看到 09:30 开盘涨幅
+  (function tick() {
+    const now = new Date();
+    const minute = now.getHours() * 60 + now.getMinutes();
+    const fast = minute >= 560 && minute <= 575;
+    setTimeout(() => { reload(false); tick(); }, fast ? 60000 : 300000);
+  })();
 
   reload(false);
 })();
