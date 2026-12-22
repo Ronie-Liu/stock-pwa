@@ -103,12 +103,12 @@
       <div class="traj-legend" id="traj-legend"></div>
     </div>
   </section>
-  <section class="sec">
-    <div class="sec-head"><b class="up">资金流入</b><span>份额较昨日全天上升</span><em id="in-meta"></em></div>
+  <section class="sec" id="in-sec">
+    <div class="sec-head"><b class="up">资金流入</b><span>份额较昨日同期上升</span><em id="in-meta"></em></div>
     <div class="list" id="inflow"><div class="empty">加载中…</div></div>
   </section>
-  <section class="sec">
-    <div class="sec-head"><b class="down">资金流出</b><span>份额较昨日全天下降</span><em id="out-meta"></em></div>
+  <section class="sec" id="out-sec">
+    <div class="sec-head"><b class="down">资金流出</b><span>份额较昨日同期下降</span><em id="out-meta"></em></div>
     <div class="list" id="outflow"><div class="empty">加载中…</div></div>
   </section>
   <div class="note">
@@ -210,7 +210,7 @@
         }
         const sorted = rows.slice().sort((a, b) => (state.sort === 'dshare'
           ? (tone === 'up' ? b.dshare - a.dshare : a.dshare - b.dshare)
-          : (tone === 'up' ? metricOf(b) - metricOf(a) : metricOf(a) - metricOf(b))));
+          : metricOf(b) - metricOf(a)));
         const shown = state.expanded[key] ? sorted : sorted.slice(0, limit);
         const max = Math.max(...rows.map((row) => Math.abs(row.dshare || 0)), 0.01);
         box.innerHTML = shown.map((row) => {
@@ -231,8 +231,8 @@
             <div class="nm"><b>${row.name}${row.parent ? ` <em>${row.parent}</em>` : ''}</b>
               <em>赚钱效应 <span class="${retClass}">${retText}</span>${upText} · 增量 ${signed(row.delta, 1)} 亿 · 强度 ${strength}</em>
               <em>前4日 ${trend} · 4日累计增量 ${signed(row.cum_delta, 1)} 亿 · 累计强度 ${cumStrength}</em></div>
-            <div class="val"><b class="${tone}">${signed(row.dshare, 2)}pp</b>
-              <i>昨日全天 ${fmt(row.prev_share, 2)}%</i></div>
+            <div class="val"><b class="${row.dshare >= 0 ? 'up' : 'down'}">${signed(row.dshare, 2)}pp</b>
+              <i>昨日同期 ${fmt(row.prev_share, 2)}%</i></div>
           </div>`;
         }).join('') + (total > limit
           ? `<button class="more" data-more="${key}">${state.expanded[key] ? '收起' : `展开全部 ${total} 个`}</button>`
@@ -250,7 +250,7 @@
         const data = state.data;
         if (!data) return;
         document.getElementById('sub').textContent =
-          `${data.date} ${data.time} · 对比昨日全天（${data.prev}收盘）· ${data.label}`;
+          `${data.date} ${data.time} · ${data.compare === 'same_slot' ? '对比昨日同期' : '对比昨日全天'}（${data.prev}）· ${data.label}`;
         document.getElementById('clock').textContent = (data.generated_at || '').slice(11, 16);
         const market = data.market || {};
         const rowsAll = data.rows || [];
@@ -264,8 +264,17 @@
           + ` · 板块合计 ${fmt(groupTotal, 0)} 亿 · 份额按板块合计归一</span>`;
         const rows = rowsAll.filter((row) => typeof row.dshare === 'number');
         renderFlow(data);
-        renderList('inflow', rows.filter((row) => row.dshare > 0), 'up');
-        renderList('outflow', rows.filter((row) => row.dshare < 0), 'down');
+        if (state.sort === 'dshare') {
+          document.getElementById('in-sec').hidden = false;
+          document.getElementById('out-sec').hidden = false;
+          renderList('inflow', rows.filter((row) => row.dshare > 0), 'up');
+          renderList('outflow', rows.filter((row) => row.dshare < 0), 'down');
+        } else {
+          // 按涨幅 / 强度 / 4日累计排序时不拆流入流出，整体一个列表
+          document.getElementById('in-sec').hidden = false;
+          document.getElementById('out-sec').hidden = true;
+          renderList('inflow', rows, 'up');
+        }
       }
 
       async function load() {
