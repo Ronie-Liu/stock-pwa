@@ -127,9 +127,9 @@ async function boot(){
   try{
     const m = await (await fetch(OSS + 'review_index.json?t=' + Date.now(), {cache:'no-store'})).json();
     st.ver = m.ver; st.idx = m;
-    st.days = m.days.map(x => x.d);
-    $('meta').textContent = `数据 ${m.updated} · ${st.days.length} 个交易日 · ${m.days[0].n} 个叙事`;
-    await load(m.latest);
+    st.days = m.days || [];
+    $('meta').textContent = `数据 ${m.updated} · ${st.days.length} 个交易日 · ${st.days[0]} ~ ${st.days[st.days.length - 1]}`;
+    await load(m.latest || st.days[st.days.length - 1]);
   }catch(e){
     $('list').innerHTML = '<div class="empty">数据加载失败：' + e.message + '</div>';
   }
