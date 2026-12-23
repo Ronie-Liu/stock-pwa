@@ -83,7 +83,7 @@ border-radius:7px;background:#111b26;color:#9fb0c2}
 </div>
 
 <div class="list" id="list"><div class="empty">加载中…</div></div>
-<div class="tip">超额 = 等权指数（基准日=100）− 同花顺全A（同基准日=100），单位 pp。<b>点或拖图表任意位置即可手动移动底部线</b>，松手后触底次数/反弹/距离实时重算；右上「候选 n/N」在自动识别的几条线之间切换（最后一条是 2025 年以来的最低点，供你手动对齐）。</div>
+<div class="tip">超额 = 等权指数（基准日=100）− 同花顺全A（同基准日=100），单位 pp。底部线按「2026 触底次数 → 2025 加权次数 → 越低越优先」自动选一条；<b>点或拖图表任意位置可手动移动</b>，松手后触底次数/反弹/距离实时重算。</div>
 
 <script>
 const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/excess/';
@@ -183,24 +183,11 @@ function evalLevel(e, L, tol, piv){
   return {cnt:touches.length, reb:avg, touches};
 }
 
-function candsOf(o){
-  const arr = (o.sups || (o.sup ? [o.sup] : [])).slice();
-  const cur = o.cur;
-  const hasBelow = arr.some(c => cur == null || c.v <= cur);
-  if(!hasBelow){                       // 全部候选都在现价上方 = 底部已破，补一条"近 120 日低点"观察线
-    const tail = o.e.slice(Math.max(0, o.e.length-120)).filter(v => v != null);
-    if(tail.length) arr.push({v: +Math.min(...tail).toFixed(2), cnt: 0, reb: null, low: true});
-  }
-  return arr.sort((a,b) => (b.cnt||0) - (a.cnt||0));
-}
+function candsOf(o){ return o.sup ? [o.sup] : []; }
 
 function activeSup(o){
   if(AUX.manual != null) return {v: AUX.manual};
-  const arr = candsOf(o);
-  if(!arr.length) return null;
-  if(AUX.idx) return arr[Math.min(AUX.idx, arr.length-1)];
-  const below = arr.filter(c => o.cur == null || c.v <= o.cur);
-  return below.length ? below[0] : arr[arr.length-1];
+  return o.sup || null;
 }
 
 function draw(){
@@ -246,14 +233,8 @@ function draw(){
   // 零轴
   if(0>lo && 0<hi){ const y=Y(0); g.strokeStyle='rgba(255,255,255,.16)'; g.setLineDash([]);
     g.beginPath(); g.moveTo(padL,y); g.lineTo(W-padR,y); g.stroke(); }
-  // 底部横线（其它候选虚线，当前高亮）
+  // 底部横线
   if(sup){
-    candsOf(o).forEach(c=>{
-      if(Math.abs(c.v - sup.v) < 1e-9) return;
-      const y2 = Y(c.v);
-      g.strokeStyle = 'rgba(224,169,74,.26)'; g.setLineDash([2,4]); g.lineWidth = 1;
-      g.beginPath(); g.moveTo(padL,y2); g.lineTo(W-padR,y2); g.stroke();
-    });
     const y = Y(sup.v);
     g.strokeStyle = '#e0a94a'; g.setLineDash([4,3]); g.lineWidth = 1;
     g.beginPath(); g.moveTo(padL,y); g.lineTo(W-padR,y); g.stroke(); g.setLineDash([]);
@@ -288,8 +269,8 @@ function draw(){
   document.getElementById('ttlName').textContent = o.t;
   document.getElementById('ttlSub').textContent = o.n + ' 个交易日 · 超额 pp';
   const btn = document.getElementById('nextSup');
-  const total = candsOf(o).length;
-  btn.textContent = total ? (AUX.manual!=null ? '恢复候选' : `候选 ${AUX.idx+1}/${total}`) : '手动拖线';
+  btn.style.display = AUX.manual != null ? '' : 'none';
+  btn.textContent = '恢复自动';
   set('s-cur', fmt(o.cur,2), cls(o.cur));
   set('s-sup', sup?fmt(sup.v,2):'—', sup?'':'');
   const dd = sup ? +(o.cur - sup.v).toFixed(2) : null;
@@ -306,12 +287,7 @@ function draw(){
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>loadLevel(b.dataset.lv));
 document.getElementById('sort').onchange = e=>{ S.sort=e.target.value; renderList(); };
 document.getElementById('q').oninput = e=>{ S.q=e.target.value; renderList(); };
-document.getElementById('nextSup').onclick = ()=>{
-  const o = pick(); if(!o) return;
-  if(AUX.manual!=null){ AUX.manual = null; }
-  else { const n=candsOf(o).length; if(n) AUX.idx = (AUX.idx+1) % n; }
-  draw();
-};
+document.getElementById('nextSup').onclick = ()=>{ AUX.manual = null; draw(); };
 const cvEl = document.getElementById('cv');
 let dragging = false;
 function setFromY(ev){
