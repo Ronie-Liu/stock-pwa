@@ -136,7 +136,7 @@ function renderList(){
   el.innerHTML = rows.map(o=>{
     const dd = dist(o);
     return `<div class="row${o.k===S.key?' on':''}" data-k="${o.k}">
-      <div class="nm">${o.t}<em>${o.sup?'触底 '+o.sup.cnt+' 次 · 底部 '+fmt(o.sup.v,1):'未识别底部'}</em></div>
+      <div class="nm">${o.t}<em>${o.sup?('触底 '+o.sup.cnt+' 次 · 底部 '+fmt(o.sup.v,1)+(o.cur!=null&&o.cur<o.sup.v?'（已跌破）':'')):'未识别底部'}</em></div>
       <div class="v ${cls(o.cur)}">${fmt(o.cur,1)}<i>${dd==null?'—':'距底 '+fmt(dd,1)}</i></div>
     </div>`;
   }).join('') || '<div class="empty">没有匹配对象</div>';
@@ -183,10 +183,24 @@ function evalLevel(e, L, tol, piv){
   return {cnt:touches.length, reb:avg, touches};
 }
 
+function candsOf(o){
+  const arr = (o.sups || (o.sup ? [o.sup] : [])).slice();
+  const cur = o.cur;
+  const hasBelow = arr.some(c => cur == null || c.v <= cur);
+  if(!hasBelow){                       // 全部候选都在现价上方 = 底部已破，补一条"近 120 日低点"观察线
+    const tail = o.e.slice(Math.max(0, o.e.length-120)).filter(v => v != null);
+    if(tail.length) arr.push({v: +Math.min(...tail).toFixed(2), cnt: 0, reb: null, low: true});
+  }
+  return arr.sort((a,b) => (b.cnt||0) - (a.cnt||0));
+}
+
 function activeSup(o){
-  if(AUX.manual!=null) return {v:AUX.manual};
-  const arr = o.sups || (o.sup ? [o.sup] : []);
-  return arr.length ? arr[Math.min(AUX.idx, arr.length-1)] : null;
+  if(AUX.manual != null) return {v: AUX.manual};
+  const arr = candsOf(o);
+  if(!arr.length) return null;
+  if(AUX.idx) return arr[Math.min(AUX.idx, arr.length-1)];
+  const below = arr.filter(c => o.cur == null || c.v <= o.cur);
+  return below.length ? below[0] : arr[arr.length-1];
 }
 
 function draw(){
@@ -234,7 +248,7 @@ function draw(){
     g.beginPath(); g.moveTo(padL,y); g.lineTo(W-padR,y); g.stroke(); }
   // 底部横线（其它候选虚线，当前高亮）
   if(sup){
-    (o.sups||[]).forEach(c=>{
+    candsOf(o).forEach(c=>{
       if(Math.abs(c.v - sup.v) < 1e-9) return;
       const y2 = Y(c.v);
       g.strokeStyle = 'rgba(224,169,74,.26)'; g.setLineDash([2,4]); g.lineWidth = 1;
@@ -274,7 +288,7 @@ function draw(){
   document.getElementById('ttlName').textContent = o.t;
   document.getElementById('ttlSub').textContent = o.n + ' 个交易日 · 超额 pp';
   const btn = document.getElementById('nextSup');
-  const total = (o.sups||[]).length;
+  const total = candsOf(o).length;
   btn.textContent = total ? (AUX.manual!=null ? '恢复候选' : `候选 ${AUX.idx+1}/${total}`) : '手动拖线';
   set('s-cur', fmt(o.cur,2), cls(o.cur));
   set('s-sup', sup?fmt(sup.v,2):'—', sup?'':'');
@@ -295,7 +309,7 @@ document.getElementById('q').oninput = e=>{ S.q=e.target.value; renderList(); };
 document.getElementById('nextSup').onclick = ()=>{
   const o = pick(); if(!o) return;
   if(AUX.manual!=null){ AUX.manual = null; }
-  else { const n=(o.sups||[]).length; if(n) AUX.idx = (AUX.idx+1) % n; }
+  else { const n=candsOf(o).length; if(n) AUX.idx = (AUX.idx+1) % n; }
   draw();
 };
 const cvEl = document.getElementById('cv');
