@@ -258,7 +258,7 @@ function draw(){
     g.strokeStyle = '#e0a94a'; g.setLineDash([4,3]); g.lineWidth = 1;
     g.beginPath(); g.moveTo(padL,y); g.lineTo(W-padR,y); g.stroke(); g.setLineDash([]);
     g.fillStyle = '#e0a94a'; g.textAlign='left';
-    g.fillText(sup.v.toFixed(1) + (AUX.manual!=null?' 手':'') + '  ×' + sup.cnt, padL+2, y-6);
+    g.fillText((AUX.manual!=null?'自定 ':'') + sup.v.toFixed(1) + '  ×' + sup.cnt, padL+2, y-6);
   }
   // 曲线（正负分色填充）
   const grad = g.createLinearGradient(0, padT, 0, H-padB);
