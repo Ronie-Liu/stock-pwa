@@ -31,6 +31,9 @@ canvas{display:block;width:100%;height:100%}
 .stats b.up{color:var(--up)}.stats b.down{color:var(--down)}
 .title{display:flex;align-items:baseline;gap:6px;font-size:12.5px;font-weight:600}
 .title span{font-size:10px;color:var(--mute);font-weight:400}
+.title button{margin-left:auto;height:20px;padding:0 7px;font-size:10px;border:1px solid #2a3a4b;
+border-radius:7px;background:#111b26;color:#9fb0c2}
+.title button:active{background:#1d3a31;color:#d6efe2}
 .list{margin-top:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
 .row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid #121c26;cursor:pointer}
 .row:first-child{border-top:0}
@@ -65,7 +68,7 @@ canvas{display:block;width:100%;height:100%}
 </div>
 
 <div class="card">
-  <div class="title" id="ttl">— <span></span></div>
+  <div class="title" id="ttl">— <span></span><button id="nextSup">候选 —</button></div>
   <div class="chart"><canvas id="cv"></canvas></div>
   <div class="stats">
     <div>当前超额<b id="s-cur">—</b></div>
@@ -99,7 +102,7 @@ async function boot(){
 }
 
 async function loadLevel(lv){
-  S.lv = lv; S.key=''; S.data=null;
+  S.lv = lv; S.key=''; S.data=null; AUX.idx = 0; AUX.manual = null;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.lv===lv));
   document.getElementById('list').innerHTML = '<div class="empty">加载中…</div>';
   const ver = S.meta ? S.meta.ver : Date.now();
@@ -139,6 +142,7 @@ function renderList(){
   }).join('') || '<div class="empty">没有匹配对象</div>';
   el.querySelectorAll('.row').forEach(r=>r.onclick=()=>{
     S.key = r.dataset.k; el.querySelectorAll('.row').forEach(x=>x.classList.toggle('on', x===r));
+    AUX.idx = 0; AUX.manual = null;
     draw();
   });
   if(!S.key && rows.length){ S.key = rows[0].k; el.firstElementChild.classList.add('on'); }
@@ -146,6 +150,44 @@ function renderList(){
 }
 
 function pick(){ return (S.data?S.data.objects:[]).find(o=>o.k===S.key) || null; }
+
+const VP = {lo:0, hi:1, padT:8, padB:16, W:0, H:0};
+const AUX = {idx:0, manual:null};
+
+function tolOf(ys){ const r=Math.max(...ys)-Math.min(...ys); return Math.max(1.2, r*0.08); }
+
+function pivots(e, w=5){
+  const out=[];
+  for(let i=w;i<e.length-w;i++){
+    const v=e[i]; if(v==null) continue;
+    let ok=true;
+    for(let j=i-w;j<=i+w;j++){ const x=e[j]; if(x!=null && x<v){ok=false;break;} }
+    if(ok) out.push([i,v]);
+  }
+  return out;
+}
+
+function evalLevel(e, L, tol, piv){
+  const ps = piv || pivots(e);
+  const touches=[];
+  ps.forEach(([i,v])=>{
+    if(Math.abs(v-L)<=tol && (!touches.length || i-touches[touches.length-1]>=5)) touches.push(i);
+  });
+  const rebs=[];
+  touches.forEach(i=>{
+    let mx=-1e9;
+    for(let j=i+1;j<=i+20 && j<e.length;j++){ const x=e[j]; if(x!=null && x>mx) mx=x; }
+    if(mx>-1e8) rebs.push(mx-e[i]);
+  });
+  const avg = rebs.length ? rebs.reduce((a,b)=>a+b,0)/rebs.length : null;
+  return {cnt:touches.length, reb:avg, touches};
+}
+
+function activeSup(o){
+  if(AUX.manual!=null) return {v:AUX.manual};
+  const arr = o.sups || (o.sup ? [o.sup] : []);
+  return arr.length ? arr[Math.min(AUX.idx, arr.length-1)] : null;
+}
 
 function draw(){
   const cv = document.getElementById('cv');
@@ -165,13 +207,18 @@ function draw(){
   const dates = S.data.dates;
   const xs = [], ys = [];
   o.e.forEach((v,i)=>{ if(v!=null){ xs.push(o.o+i); ys.push(v); } });
-  const sup = o.sup || null;
+  const tol = tolOf(ys);
+  const piv = pivots(o.e);
+  const raw = activeSup(o);
+  const ev = raw ? evalLevel(o.e, raw.v, tol, piv) : null;
+  const sup = raw ? {v: raw.v, touches: ev.touches, cnt: ev.cnt, reb: ev.reb} : null;
   let lo = Math.min(...ys), hi = Math.max(...ys);
   if(sup){ lo = Math.min(lo, sup.v); hi = Math.max(hi, sup.v); }
   const pad = (hi-lo)*0.12 || 1; lo -= pad; hi += pad;
   const padL = 34, padR = 8, padT = 8, padB = 16;
   const X = i => padL + (W-padL-padR) * (i - o.o) / Math.max(1, (o.e.length-1));
   const Y = v => padT + (H-padT-padB) * (1 - (v-lo)/Math.max(1e-6, hi-lo));
+  VP.lo = lo; VP.hi = hi; VP.padT = padT; VP.padB = padB; VP.W = W; VP.H = H;
 
   // 网格
   g.font = '9px sans-serif'; g.textAlign='right'; g.textBaseline='middle';
@@ -183,13 +230,19 @@ function draw(){
   // 零轴
   if(0>lo && 0<hi){ const y=Y(0); g.strokeStyle='rgba(255,255,255,.16)'; g.setLineDash([]);
     g.beginPath(); g.moveTo(padL,y); g.lineTo(W-padR,y); g.stroke(); }
-  // 底部横线
+  // 底部横线（其它候选虚线，当前高亮）
   if(sup){
+    (o.sups||[]).forEach(c=>{
+      if(Math.abs(c.v - sup.v) < 1e-9) return;
+      const y2 = Y(c.v);
+      g.strokeStyle = 'rgba(224,169,74,.26)'; g.setLineDash([2,4]); g.lineWidth = 1;
+      g.beginPath(); g.moveTo(padL,y2); g.lineTo(W-padR,y2); g.stroke();
+    });
     const y = Y(sup.v);
     g.strokeStyle = '#e0a94a'; g.setLineDash([4,3]); g.lineWidth = 1;
     g.beginPath(); g.moveTo(padL,y); g.lineTo(W-padR,y); g.stroke(); g.setLineDash([]);
     g.fillStyle = '#e0a94a'; g.textAlign='left';
-    g.fillText(sup.v.toFixed(1), padL+2, y-6);
+    g.fillText(sup.v.toFixed(1) + (AUX.manual!=null?' 手':'') + '  ×' + sup.cnt, padL+2, y-6);
   }
   // 曲线（正负分色填充）
   const grad = g.createLinearGradient(0, padT, 0, H-padB);
@@ -205,9 +258,8 @@ function draw(){
   // 触底点
   if(sup){
     sup.touches.forEach(t=>{
-      const i = o.o + t, v = o.e[t];
-      if(v==null) return;
-      g.beginPath(); g.arc(X(i), Y(sup.v), 2.4, 0, Math.PI*2);
+      if(o.e[t]==null) return;
+      g.beginPath(); g.arc(X(o.o+t), Y(sup.v), 2.4, 0, Math.PI*2);
       g.fillStyle='#e0a94a'; g.fill();
     });
   }
@@ -218,22 +270,46 @@ function draw(){
   g.fillText((dates[xs[xs.length-1]]||'').slice(2), W-padR, H-padB+3);
 
   ttl.innerHTML = `${o.t} <span>${o.n} 个交易日 · 超额 pp</span>`;
+  const btn = document.getElementById('nextSup');
+  const total = (o.sups||[]).length;
+  btn.textContent = total ? (AUX.manual!=null ? '恢复候选' : `候选 ${AUX.idx+1}/${total}`) : '手动拖线';
   set('s-cur', fmt(o.cur,2), cls(o.cur));
   set('s-sup', sup?fmt(sup.v,2):'—', sup?'':'');
-  const dd = dist(o);
+  const dd = sup ? +(o.cur - sup.v).toFixed(2) : null;
   set('s-gap', dd==null?'—':fmt(dd,2), dd==null?'':(dd>=0?'up':'down'));
   set('s-cnt', sup?sup.cnt+' 次':'—');
-  set('s-reb', sup?fmt(sup.reb,1):'—');
+  set('s-reb', sup&&sup.reb!=null?fmt(sup.reb,1):'—');
   const lastT = sup && sup.touches.length ? sup.touches[sup.touches.length-1] : null;
   set('s-last', lastT==null?'—':(dates[o.o+lastT]||'').slice(2));
   set('s-n', String(o.n));
-  set('s-state', sup ? (o.cur!=null && o.cur<sup.v ? '跌破底部' : (dd!=null && dd<3 ? '贴近底部' : '在底部上方'))
+  set('s-state', sup ? (o.cur!=null && o.cur<sup.v ? '跌破底部' : (Math.abs(dd)<=tol ? '贴近底部' : '在底部上方'))
       : '无底部', (sup && o.cur!=null && o.cur<sup.v) ? 'down' : '');
 }
 
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>loadLevel(b.dataset.lv));
 document.getElementById('sort').onchange = e=>{ S.sort=e.target.value; renderList(); };
 document.getElementById('q').oninput = e=>{ S.q=e.target.value; renderList(); };
+document.getElementById('nextSup').onclick = ()=>{
+  const o = pick(); if(!o) return;
+  if(AUX.manual!=null){ AUX.manual = null; }
+  else { const n=(o.sups||[]).length; if(n) AUX.idx = (AUX.idx+1) % n; }
+  draw();
+};
+const cvEl = document.getElementById('cv');
+let dragging = false;
+function setFromY(ev){
+  const r = cvEl.getBoundingClientRect();
+  const y = ev.clientY - r.top;
+  const {lo, hi, H, padT, padB} = VP;
+  const t = (y - padT) / Math.max(1, (H-padT-padB));
+  AUX.manual = +(hi - (hi-lo) * Math.max(0, Math.min(1, t))).toFixed(2);
+  draw();
+}
+cvEl.addEventListener('pointerdown', ev=>{ if(!pick()) return; dragging = true;
+  try{ cvEl.setPointerCapture(ev.pointerId); }catch(_){} setFromY(ev); });
+cvEl.addEventListener('pointermove', ev=>{ if(dragging) setFromY(ev); });
+cvEl.addEventListener('pointerup', ()=>{ dragging = false; });
+cvEl.addEventListener('pointercancel', ()=>{ dragging = false; });
 window.addEventListener('resize', ()=>draw());
 boot();
 </script>
