@@ -83,7 +83,7 @@ border-radius:7px;background:#111b26;color:#9fb0c2}
 </div>
 
 <div class="list" id="list"><div class="empty">加载中…</div></div>
-<div class="tip">超额 = 等权指数（基准日=100）− 同花顺全A（同基准日=100），单位 pp。底部线按「2026 触底次数 → 2025 加权次数 → 越低越优先」自动选一条；<b>点或拖图表任意位置可手动移动</b>，松手后触底次数/反弹/距离实时重算。</div>
+<div class="tip">超额 = 等权指数（基准日=100）− 同花顺全A（同基准日=100），单位 pp。底部线按 zigzag（反转阈值 = 区间振幅 × 15%）确认的波段低点聚类选出：同一段行情只算一次触底，再按「2026 触底次数 → 2025 加权次数 → 更低（更贴近大底）」选一条；<b>点或拖图表任意位置可手动移动</b>，松手后触底次数/反弹/距离实时重算。</div>
 
 <script>
 const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/excess/';
@@ -154,33 +154,47 @@ function pick(){ return (S.data?S.data.objects:[]).find(o=>o.k===S.key) || null;
 const VP = {lo:0, hi:1, padT:8, padB:16, W:0, H:0};
 const AUX = {idx:0, manual:null};
 
+const ZIG = 0.15;   // zigzag 反转阈值 = 区间振幅 × 该比例
+
 function tolOf(ys){ const r=Math.max(...ys)-Math.min(...ys); return Math.max(1.2, r*0.08); }
 
-function pivots(e, w=5){
-  const out=[];
-  for(let i=w;i<e.length-w;i++){
+// zigzag 波段：反转幅度达到 amp 才确认一次转折，同一段行情只对应一个波段低点
+function zigzag(e, amp){
+  const out=[]; let trend=0, hiI=null,hiV=null,loI=null,loV=null;
+  for(let i=0;i<e.length;i++){
     const v=e[i]; if(v==null) continue;
-    let ok=true;
-    for(let j=i-w;j<=i+w;j++){ const x=e[j]; if(x!=null && x<v){ok=false;break;} }
-    if(ok) out.push([i,v]);
+    if(hiI==null){ hiI=loI=i; hiV=loV=v; continue; }
+    if(trend===0){
+      if(v>hiV){ hiI=i; hiV=v; } else if(v<loV){ loI=i; loV=v; }
+      if(hiV-loV>=amp){
+        if(hiI<loI){ out.push([hiI,hiV,'H']); trend=-1; loI=i; loV=v; }
+        else { out.push([loI,loV,'L']); trend=1; hiI=i; hiV=v; }
+      }
+    } else if(trend<0){
+      if(v<loV){ loI=i; loV=v; }
+      else if(v-loV>=amp){ out.push([loI,loV,'L']); trend=1; hiI=i; hiV=v; }
+    } else {
+      if(v>hiV){ hiI=i; hiV=v; }
+      else if(hiV-v>=amp){ out.push([hiI,hiV,'H']); trend=-1; loI=i; loV=v; }
+    }
   }
   return out;
 }
 
-function evalLevel(e, L, tol, piv){
-  const ps = piv || pivots(e);
-  const touches=[];
-  ps.forEach(([i,v])=>{
-    if(Math.abs(v-L)<=tol && (!touches.length || i-touches[touches.length-1]>=5)) touches.push(i);
+function evalLevel(e, L, tol, lows, highs){
+  const touches=[], tvals=[];
+  lows.forEach(([i,v])=>{
+    if(Math.abs(v-L)>tol) return;
+    if(touches.length && i-touches[touches.length-1]<5) return;
+    touches.push(i); tvals.push(v);
   });
   const rebs=[];
-  touches.forEach(i=>{
-    let mx=-1e9;
-    for(let j=i+1;j<=i+20 && j<e.length;j++){ const x=e[j]; if(x!=null && x>mx) mx=x; }
-    if(mx>-1e8) rebs.push(mx-e[i]);
+  touches.forEach((i,k)=>{
+    const nx = highs.find(h=>h[0]>i);
+    if(nx) rebs.push(nx[1]-tvals[k]);
   });
   const avg = rebs.length ? rebs.reduce((a,b)=>a+b,0)/rebs.length : null;
-  return {cnt:touches.length, reb:avg, touches};
+  return {cnt:touches.length, reb:avg, touches, tvals};
 }
 
 function candsOf(o){ return o.sup ? [o.sup] : []; }
@@ -211,10 +225,12 @@ function draw(){
   const xs = [], ys = [];
   o.e.forEach((v,i)=>{ if(v!=null){ xs.push(o.o+i); ys.push(v); } });
   const tol = tolOf(ys);
-  const piv = pivots(o.e);
+  const piv = zigzag(o.e, (Math.max(...ys)-Math.min(...ys)) * ZIG);
+  const lows = piv.filter(p=>p[2]==='L'), highs = piv.filter(p=>p[2]==='H');
   const raw = activeSup(o);
-  const ev = raw ? evalLevel(o.e, raw.v, tol, piv) : null;
-  const sup = raw ? {v: raw.v, touches: ev.touches, cnt: ev.cnt, reb: ev.reb} : null;
+  const ev = raw ? evalLevel(o.e, raw.v, tol, lows, highs) : null;
+  const sup = raw ? {v: raw.v, touches: ev.touches, tvals: ev.tvals,
+                     cnt: ev.cnt, reb: ev.reb} : null;
   let lo = Math.min(...ys), hi = Math.max(...ys);
   if(sup){ lo = Math.min(lo, sup.v); hi = Math.max(hi, sup.v); }
   const pad = (hi-lo)*0.12 || 1; lo -= pad; hi += pad;
@@ -252,11 +268,11 @@ function draw(){
   g.beginPath();
   xs.forEach((i,n)=>{ const x=X(i), y=Y(ys[n]); n?g.lineTo(x,y):g.moveTo(x,y); });
   g.strokeStyle = '#5a8fd6'; g.lineWidth = 1.3; g.stroke();
-  // 触底点
+  // 触底点（画在 zigzag 波段低点的实际位置）
   if(sup){
-    sup.touches.forEach(t=>{
+    sup.touches.forEach((t,k)=>{
       if(o.e[t]==null) return;
-      g.beginPath(); g.arc(X(o.o+t), Y(sup.v), 2.4, 0, Math.PI*2);
+      g.beginPath(); g.arc(X(o.o+t), Y(sup.tvals[k]), 2.4, 0, Math.PI*2);
       g.fillStyle='#e0a94a'; g.fill();
     });
   }
