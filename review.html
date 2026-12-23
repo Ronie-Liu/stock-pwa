@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0f16">
+<title>复盘 · 叙事超额</title>
+<style>
+  :root{color-scheme:dark;--bg:#0a0f16;--card:#0d161f;--line:#1a2733;--ink:#dfe8f2;
+    --sub:#7f93a6;--mute:#5b6c80;--up:#f4687a;--down:#3fc39b;--warn:#f0b23a}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font:13px/1.45 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  body{padding:0 10px calc(16px + env(safe-area-inset-bottom));min-height:100vh}
+  .top{position:sticky;top:0;z-index:6;padding:9px 2px 7px;background:var(--bg)}
+  .h1{display:flex;align-items:baseline;gap:6px;font-size:16px;font-weight:600}
+  .h1 em{padding:1px 6px;border:1px solid #22303f;border-radius:8px;color:var(--sub);
+    font-size:9px;font-style:normal}
+  .sub{margin-top:3px;color:var(--mute);font-size:10px}
+  .bar{display:flex;align-items:center;gap:6px;margin-top:7px}
+  .bar button{height:27px;padding:0 10px;border:1px solid #22303f;border-radius:8px;
+    background:#111b26;color:#c6d3e0;font:11.5px/1 inherit}
+  .bar button:disabled{opacity:.35}
+  .bar .dt{flex:1;text-align:center;font-variant-numeric:tabular-nums;font-size:12px}
+  .bar input{flex:0 0 96px;height:27px;border:1px solid #22303f;border-radius:8px;
+    background:#111b26;color:#c6d3e0;padding:0 8px;font:11.5px/1 inherit}
+  .bar select{height:27px;border:1px solid #22303f;border-radius:8px;background:#111b26;
+    color:#c6d3e0;font:11.5px/1 inherit;padding:0 4px}
+  .list{margin-top:6px;display:flex;flex-direction:column;gap:6px}
+  .row{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:7px 9px}
+  .r1{display:flex;align-items:baseline;gap:6px}
+  .r1 .nm{flex:1;min-width:0;font-size:12.5px;font-weight:600;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  .r1 .nm i{font-style:normal;font-weight:400;color:var(--sub);font-size:11px}
+  .r1 .v{flex:0 0 auto;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+  .r2{display:flex;gap:8px;margin-top:3px;font-size:10.5px;color:var(--sub);
+    font-variant-numeric:tabular-nums}
+  .r2 span{flex:1 1 0;text-align:center;background:#101a24;border-radius:5px;padding:1px 0}
+  .r2 span b{display:block;font-size:10px;color:var(--mute);font-weight:400}
+  .r3{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:4px;font-size:10px;color:var(--sub)}
+  .r3 i{font-style:normal;color:var(--mute)}
+  .q{display:inline-block;min-width:20px;text-align:center;border-radius:4px;
+    background:#16212c;padding:0 3px;margin-left:2px;font-variant-numeric:tabular-nums}
+  .q.hi{background:#3a1a1a;color:#ff9d9d}
+  .q.mid{background:#33280f;color:#f0c85a}
+  .r4{display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:4px;font-size:10px}
+  .r4 .lu{color:#ff9d9d}
+  .r4 .dn{color:#7fd6ac}
+  .up{color:var(--up)}.dn{color:var(--down)}.mut{color:var(--mute)}
+  .empty{padding:26px;text-align:center;color:var(--mute);font-size:11.5px}
+  .note{margin:10px 2px 0;color:#4f6075;font-size:9.5px;line-height:1.6}
+  .sheet{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end}
+  .sheet[hidden]{display:none}
+  .mask{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+  .panel{position:relative;display:flex;flex-direction:column;width:100%;max-height:84vh;
+    padding:8px 10px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #1f2c3a;
+    border-radius:14px 14px 0 0;background:#0d161f}
+  .ph{display:flex;align-items:center;gap:8px;padding-bottom:7px;border-bottom:1px solid #16212c}
+  .ph b{flex:1;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ph select{height:25px;border:1px solid #22303f;border-radius:7px;background:#111b26;
+    color:#c6d3e0;font:11px/1 inherit;padding:0 4px}
+  .ph button{height:25px;padding:0 9px;border:1px solid #22303f;border-radius:7px;
+    background:#111b26;color:#c6d3e0;font:11px/1 inherit}
+  .pw{overflow:auto;margin-top:6px}
+  table{width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed}
+  th{position:sticky;top:0;background:#101a24;color:var(--sub);font-weight:400;font-size:9.5px;
+    padding:3px 2px;text-align:right;white-space:nowrap}
+  th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+  td{padding:3px 2px;text-align:right;border-bottom:1px solid #131d27;
+    font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.cum{font-weight:600}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="h1">复盘 · 叙事超额 <em>等权 vs 同花顺全A</em></div>
+  <div class="sub" id="meta">加载中…</div>
+  <div class="bar">
+    <button id="prev">‹</button>
+    <span class="dt" id="dt">—</span>
+    <button id="next">›</button>
+    <input id="q" placeholder="搜索">
+    <select id="sort">
+      <option value="exc">当日超额</option>
+      <option value="x3">T-4</option>
+      <option value="x2">T-3</option>
+      <option value="x1">T-2</option>
+      <option value="x0">T-1</option>
+      <option value="sp26">份额分位</option>
+      <option value="ep26">超额分位</option>
+      <option value="lu">涨停数</option>
+    </select>
+  </div>
+</div>
+<div class="list" id="list"><div class="empty">加载中…</div></div>
+<div class="note">超额 = 当日叙事等权涨幅 − 同花顺全A 涨幅（逐日 pp）；点条目看成分股 T-4~T 涨幅与累计。</div>
+
+<div class="sheet" id="sh" hidden>
+  <div class="mask" id="shMask"></div>
+  <div class="panel">
+    <div class="ph">
+      <b id="shTitle">成分股</b>
+      <select id="shSort">
+        <option value="p4">当日降序</option>
+        <option value="cum">累计</option>
+        <option value="p0">T-4</option>
+        <option value="p1">T-3</option>
+        <option value="p2">T-2</option>
+        <option value="p3">T-1</option>
+      </select>
+      <button id="shClose">关闭</button>
+    </div>
+    <div class="pw"><table id="shTbl"><thead id="shHead"></thead><tbody id="shBody"></tbody></table></div>
+  </div>
+</div>
+<script>
+const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/';
+const $ = id => document.getElementById(id);
+const st = {ver:'', idx:null, days:[], date:'', rows:[], sort:'exc', q:'', cur:null};
+
+const cls = v => v == null ? 'mut' : (v > 0 ? 'up' : (v < 0 ? 'dn' : 'mut'));
+const fmt = (v, d=2) => v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + v.toFixed(d);
+const qchip = v => v == null ? '<span class="q">—</span>'
+  : `<span class="q ${v >= 90 ? 'hi' : (v >= 70 ? 'mid' : '')}">${v.toFixed(0)}</span>`;
+
+async function boot(){
+  try{
+    const m = await (await fetch(OSS + 'review_index.json?t=' + Date.now(), {cache:'no-store'})).json();
+    st.ver = m.ver; st.idx = m;
+    st.days = m.days.map(x => x.d);
+    $('meta').textContent = `数据 ${m.updated} · ${st.days.length} 个交易日 · ${m.days[0].n} 个叙事`;
+    await load(m.latest);
+  }catch(e){
+    $('list').innerHTML = '<div class="empty">数据加载失败：' + e.message + '</div>';
+  }
+}
+
+async function load(date){
+  st.date = date; $('dt').textContent = date;
+  const i = st.days.indexOf(date);
+  $('prev').disabled = i <= 0; $('next').disabled = i < 0 || i >= st.days.length - 1;
+  $('list').innerHTML = '<div class="empty">加载中…</div>';
+  const d = await (await fetch(`${OSS}review/${date}.json?v=${st.ver}`, {cache:'no-store'})).json();
+  st.rows = d.rows || [];
+  render();
+}
+
+function val(o, k){
+  if(k === 'exc') return o.exc;
+  if(k === 'lu') return o.lu.length;
+  if(k.startsWith('x')) return o.x[+k[1]];
+  if(k.startsWith('sp')) return o.sp[k.slice(2)];
+  if(k.startsWith('ep')) return o.ep[k.slice(2)];
+  return 0;
+}
+
+function render(){
+  const k = st.sort;
+  const rows = st.rows.filter(o => !st.q || o.n.indexOf(st.q) >= 0 || (o.th || '').indexOf(st.q) >= 0)
+    .slice().sort((a, b) => {
+      const x = val(a, k), y = val(b, k);
+      return (y == null ? -1e9 : y) - (x == null ? -1e9 : x);
+    });
+  $('list').innerHTML = rows.map(o => {
+    const t4 = ['T-4','T-3','T-2','T-1'].map((t, i) =>
+      `<span><b>${t}</b><em class="${cls(o.x[i])}">${fmt(o.x[i])}</em></span>`).join('');
+    const lu = o.lu.length ? `<div class="r4"><span class="lu">涨停 ${o.lu.length} · ${o.lu.map(x => x.n).slice(0, 4).join('、')}</span></div>` : '';
+    const dn = (o.dn || []).length ? `<div class="r4"><span class="dn">跌&gt;5% ${o.dn.length} · ${o.dn.map(x => x.n).slice(0, 4).join('、')}</span></div>` : '';
+    return `<div class="row" data-n="${o.n}">
+      <div class="r1"><div class="nm"><i>${o.th || ''}${o.th ? ' - ' : ''}</i>${o.n}</div>
+        <div class="v ${cls(o.exc)}">${fmt(o.exc)}<span style="font-size:10px">pp</span></div></div>
+      <div class="r2">${t4}</div>
+      <div class="r3">份额 ${o.share == null ? '—' : o.share.toFixed(2) + '%'}
+        <i>分位</i>${qchip(o.sp.y24)}${qchip(o.sp.y25)}${qchip(o.sp.y26)}${qchip(o.sp.m3)}
+        <i>超额</i>${qchip(o.ep.y24)}${qchip(o.ep.y25)}${qchip(o.ep.y26)}</div>
+      ${lu}${dn}
+    </div>`;
+  }).join('') || '<div class="empty">无数据</div>';
+  $('list').style.paddingBottom = '4px';
+}
+
+$('prev').onclick = () => { const i = st.days.indexOf(st.date); if(i > 0) load(st.days[i - 1]); };
+$('next').onclick = () => { const i = st.days.indexOf(st.date); if(i >= 0 && i < st.days.length - 1) load(st.days[i + 1]); };
+$('q').oninput = e => { st.q = e.target.value.trim(); render(); };
+$('sort').onchange = e => { st.sort = e.target.value; render(); };
+
+$('list').onclick = e => {
+  const row = e.target.closest('.row');
+  if(!row) return;
+  const o = st.rows.find(x => x.n === row.dataset.n);
+  if(o) openSheet(o);
+};
+
+function openSheet(o){
+  st.cur = o;
+  $('shTitle').textContent = (o.th ? o.th + ' - ' : '') + o.n;
+  $('sh').hidden = false;
+  renderSheet();
+}
+$('shMask').onclick = () => { $('sh').hidden = true; };
+$('shClose').onclick = () => { $('sh').hidden = true; };
+$('shSort').onchange = () => renderSheet();
+
+function renderSheet(){
+  const o = st.cur; if(!o) return;
+  const key = $('shSort').value;
+  const pct = v => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(2);
+  const cols = ['名称', '代码'].concat(['T-4','T-3','T-2','T-1','T']).concat(['累计']);
+  $('shHead').innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr>';
+  const members = (o.m || []).slice().sort((a, b) => {
+    const va = key === 'cum' ? a.cum : a.p[+key.slice(1)];
+    const vb = key === 'cum' ? b.cum : b.p[+key.slice(1)];
+    return (vb == null ? -1e9 : vb) - (va == null ? -1e9 : va);
+  });
+  $('shBody').innerHTML = members.map(x => {
+    const ps = x.p.map(v => `<td class="${cls(v)}">${pct(v)}</td>`).join('');
+    return `<tr><td>${x.n}</td><td class="mut">${x.c}</td>${ps}
+      <td class="cum ${cls(x.cum)}">${x.cum == null ? '—' : (x.cum > 0 ? '+' : '') + x.cum.toFixed(2)}%</td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="empty">无成分股数据</td></tr>';
+}
+
+boot();
+</script>
+</body>
+</html>
