@@ -25,7 +25,7 @@ color:#9fb0c2;font:12px/1.3 inherit}
 background:#111b26;color:var(--ink);font:12px/1 inherit;padding:0 8px}
 .card{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 10px 10px}
 .chart{position:relative;height:44vh;min-height:220px}
-canvas{display:block;width:100%;height:100%}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 8px;margin-top:6px;font-size:10px;color:var(--sub)}
 .stats b{display:block;font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--ink)}
 .stats b.up{color:var(--up)}.stats b.down{color:var(--down)}
@@ -83,7 +83,7 @@ border-radius:7px;background:#111b26;color:#9fb0c2}
 </div>
 
 <div class="list" id="list"><div class="empty">加载中…</div></div>
-<div class="tip">超额 = 等权指数（基准日=100）− 同花顺全A（同基准日=100），单位 pp。底部横线为「局部低点聚类 + 后续 20 日反弹校验」自动识别，仅供参考。</div>
+<div class="tip">超额 = 等权指数（基准日=100）− 同花顺全A（同基准日=100），单位 pp。<b>点或拖图表任意位置即可手动移动底部线</b>，松手后触底次数/反弹/距离实时重算；右上「候选 n/N」在自动识别的几条线之间切换（最后一条是 2025 年以来的最低点，供你手动对齐）。</div>
 
 <script>
 const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/excess/';
