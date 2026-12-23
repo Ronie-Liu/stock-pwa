@@ -68,7 +68,7 @@ border-radius:7px;background:#111b26;color:#9fb0c2}
 </div>
 
 <div class="card">
-  <div class="title" id="ttl">— <span></span><button id="nextSup">候选 —</button></div>
+  <div class="title"><b id="ttlName">—</b> <span id="ttlSub"></span><button id="nextSup">候选 —</button></div>
   <div class="chart"><canvas id="cv"></canvas></div>
   <div class="stats">
     <div>当前超额<b id="s-cur">—</b></div>
@@ -192,7 +192,6 @@ function activeSup(o){
 function draw(){
   const cv = document.getElementById('cv');
   const o = pick();
-  const ttl = document.getElementById('ttl');
   const ids = ['s-cur','s-sup','s-gap','s-cnt','s-reb','s-last','s-n','s-state'];
   const set = (id, txt, c)=>{ const n=document.getElementById(id); n.textContent=txt;
     n.className = c||''; };
@@ -202,7 +201,10 @@ function draw(){
   const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
   const W = box.width, H = box.height;
   g.clearRect(0,0,W,H);
-  if(!o){ ids.forEach(i=>set(i,'—')); ttl.innerHTML='— <span></span>'; return; }
+  if(!o){ ids.forEach(i=>set(i,'—'));
+    document.getElementById('ttlName').textContent = '—';
+    document.getElementById('ttlSub').textContent = '';
+    return; }
 
   const dates = S.data.dates;
   const xs = [], ys = [];
@@ -269,7 +271,8 @@ function draw(){
   g.textAlign='right';
   g.fillText((dates[xs[xs.length-1]]||'').slice(2), W-padR, H-padB+3);
 
-  ttl.innerHTML = `${o.t} <span>${o.n} 个交易日 · 超额 pp</span>`;
+  document.getElementById('ttlName').textContent = o.t;
+  document.getElementById('ttlSub').textContent = o.n + ' 个交易日 · 超额 pp';
   const btn = document.getElementById('nextSup');
   const total = (o.sups||[]).length;
   btn.textContent = total ? (AUX.manual!=null ? '恢复候选' : `候选 ${AUX.idx+1}/${total}`) : '手动拖线';
