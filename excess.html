@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0f16">
+<title>超额研究 · 等权 vs 全A</title>
+<style>
+:root{--bg:#0a0f16;--card:#0d161f;--line:#1a2733;--ink:#dfe8f2;--sub:#7f93a6;--mute:#5b6c80;
+--up:#f4687a;--down:#3fc39b;--sup:#e0a94a;--acc:#5a8fd6;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+font:13px/1.45 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+body{padding:0 10px calc(16px + env(safe-area-inset-bottom))}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0 6px}
+h1{margin:0;font-size:15px;font-weight:600;display:flex;align-items:baseline;gap:6px}
+h1 em{font-style:normal;font-size:9px;color:var(--mute);border:1px solid #22303f;border-radius:8px;padding:1px 5px}
+.sub{margin-top:3px;color:var(--mute);font-size:10px}
+.tabs{display:flex;gap:6px;margin-top:8px}
+.tabs button{flex:1;padding:6px 0;border:1px solid #22303f;border-radius:9px;background:#111b26;
+color:#9fb0c2;font:12px/1.3 inherit}
+.tabs button.on{border-color:#3f6b58;background:#1d3a31;color:#d6efe2}
+.bar{display:flex;gap:6px;margin-top:8px}
+.bar input,.bar select{flex:1;min-width:0;height:30px;border:1px solid #22303f;border-radius:9px;
+background:#111b26;color:var(--ink);font:12px/1 inherit;padding:0 8px}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 10px 10px}
+.chart{position:relative;height:44vh;min-height:220px}
+canvas{display:block;width:100%;height:100%}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 8px;margin-top:6px;font-size:10px;color:var(--sub)}
+.stats b{display:block;font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.stats b.up{color:var(--up)}.stats b.down{color:var(--down)}
+.title{display:flex;align-items:baseline;gap:6px;font-size:12.5px;font-weight:600}
+.title span{font-size:10px;color:var(--mute);font-weight:400}
+.list{margin-top:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid #121c26;cursor:pointer}
+.row:first-child{border-top:0}
+.row.on{background:#131f2b}
+.row .nm{flex:1;min-width:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .nm em{display:block;font-style:normal;font-size:9px;color:var(--mute)}
+.row .v{text-align:right;font-variant-numeric:tabular-nums;font-size:12px}
+.row .v i{display:block;font-style:normal;font-size:9px;color:var(--mute)}
+.up{color:var(--up)}.down{color:var(--down)}.mut{color:var(--mute)}
+.tip{color:#4f6075;font-size:9.5px;line-height:1.6;margin:10px 2px 0}
+.empty{padding:20px;text-align:center;color:var(--mute);font-size:11px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>超额研究 <em>等权 vs 同花顺全A</em></h1>
+  <div class="sub" id="meta">加载中…</div>
+  <div class="tabs" id="tabs">
+    <button data-lv="theme" class="on">主题</button>
+    <button data-lv="seg">叙事</button>
+    <button data-lv="sub">支线</button>
+  </div>
+  <div class="bar">
+    <input id="q" placeholder="搜索名称">
+    <select id="sort">
+      <option value="cnt">触底次数</option>
+      <option value="near">距底部最近</option>
+      <option value="cur">当前超额</option>
+      <option value="reb">平均反弹</option>
+    </select>
+  </div>
+</div>
+
+<div class="card">
+  <div class="title" id="ttl">— <span></span></div>
+  <div class="chart"><canvas id="cv"></canvas></div>
+  <div class="stats">
+    <div>当前超额<b id="s-cur">—</b></div>
+    <div>底部横线<b id="s-sup">—</b></div>
+    <div>距底部<b id="s-gap">—</b></div>
+    <div>触底次数<b id="s-cnt">—</b></div>
+    <div>平均反弹<b id="s-reb">—</b></div>
+    <div>最近触底<b id="s-last">—</b></div>
+    <div>样本天数<b id="s-n">—</b></div>
+    <div>当前状态<b id="s-state">—</b></div>
+  </div>
+</div>
+
+<div class="list" id="list"><div class="empty">加载中…</div></div>
+<div class="tip">超额 = 等权指数（基准日=100）− 同花顺全A（同基准日=100），单位 pp。底部横线为「局部低点聚类 + 后续 20 日反弹校验」自动识别，仅供参考。</div>
+
+<script>
+const OSS = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/excess/';
+const S = {lv:'theme', data:null, meta:null, key:'', sort:'cnt', q:''};
+
+function fmt(v, d=2){ return v==null?'—':(v>0?'+':'')+v.toFixed(d); }
+function cls(v){ return v==null?'mut':(v>0?'up':(v<0?'down':'')); }
+
+async function boot(){
+  try{
+    const m = await (await fetch(OSS+'meta.json?t='+Date.now(), {cache:'no-store'})).json();
+    S.meta = m;
+    document.getElementById('meta').textContent = '数据 ' + (m.updated||'') + ' · 截至 ' + ((m.levels||{})[S.lv]||{}).last;
+  }catch(e){ document.getElementById('meta').textContent = '数据加载失败'; }
+  await loadLevel(S.lv);
+}
+
+async function loadLevel(lv){
+  S.lv = lv; S.key=''; S.data=null;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.lv===lv));
+  document.getElementById('list').innerHTML = '<div class="empty">加载中…</div>';
+  const ver = S.meta ? S.meta.ver : Date.now();
+  let d;
+  try{ d = await (await fetch(OSS+lv+'.json?v='+ver)).json(); }
+  catch(e){ document.getElementById('list').innerHTML = '<div class="empty">加载失败，请稍后重试</div>'; return; }
+  S.data = d;
+  const m = (S.meta && S.meta.levels) ? S.meta.levels[lv] : null;
+  document.getElementById('meta').textContent = '数据 ' + ((S.meta&&S.meta.updated)||'') +
+    ' · 截至 ' + (m?m.last:d.dates[d.dates.length-1]) + ' · ' + d.objects.length + ' 个对象';
+  renderList();
+}
+
+function dist(o){ return (o.sup && o.cur!=null) ? +(o.cur - o.sup.v).toFixed(2) : null; }
+
+function renderList(){
+  const d = S.data; if(!d) return;
+  const q = S.q.trim();
+  let rows = d.objects.filter(o=>!q || o.t.indexOf(q)>=0);
+  const withSup = rows.filter(o=>o.sup);
+  rows.sort((a,b)=>{
+    if(S.sort==='cur') return (b.cur||-1e9)-(a.cur||-1e9);
+    if(S.sort==='reb') return ((b.sup&&b.sup.reb)||-1)-( (a.sup&&a.sup.reb)||-1);
+    if(S.sort==='near'){
+      const da=dist(a), db=dist(b);
+      if(da==null) return 1; if(db==null) return -1; return Math.abs(da)-Math.abs(db);
+    }
+    return ((b.sup&&b.sup.cnt)||0)-((a.sup&&a.sup.cnt)||0);
+  });
+  const el = document.getElementById('list');
+  el.innerHTML = rows.map(o=>{
+    const dd = dist(o);
+    return `<div class="row${o.k===S.key?' on':''}" data-k="${o.k}">
+      <div class="nm">${o.t}<em>${o.sup?'触底 '+o.sup.cnt+' 次 · 底部 '+fmt(o.sup.v,1):'未识别底部'}</em></div>
+      <div class="v ${cls(o.cur)}">${fmt(o.cur,1)}<i>${dd==null?'—':'距底 '+fmt(dd,1)}</i></div>
+    </div>`;
+  }).join('') || '<div class="empty">没有匹配对象</div>';
+  el.querySelectorAll('.row').forEach(r=>r.onclick=()=>{
+    S.key = r.dataset.k; el.querySelectorAll('.row').forEach(x=>x.classList.toggle('on', x===r));
+    draw();
+  });
+  if(!S.key && rows.length){ S.key = rows[0].k; el.firstElementChild.classList.add('on'); }
+  draw();
+}
+
+function pick(){ return (S.data?S.data.objects:[]).find(o=>o.k===S.key) || null; }
+
+function draw(){
+  const cv = document.getElementById('cv');
+  const o = pick();
+  const ttl = document.getElementById('ttl');
+  const ids = ['s-cur','s-sup','s-gap','s-cnt','s-reb','s-last','s-n','s-state'];
+  const set = (id, txt, c)=>{ const n=document.getElementById(id); n.textContent=txt;
+    n.className = c||''; };
+  const box = cv.parentElement.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio||1);
+  cv.width = Math.max(1, box.width*dpr); cv.height = Math.max(1, box.height*dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  const W = box.width, H = box.height;
+  g.clearRect(0,0,W,H);
+  if(!o){ ids.forEach(i=>set(i,'—')); ttl.innerHTML='— <span></span>'; return; }
+
+  const dates = S.data.dates;
+  const xs = [], ys = [];
+  o.e.forEach((v,i)=>{ if(v!=null){ xs.push(o.o+i); ys.push(v); } });
+  const sup = o.sup || null;
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if(sup){ lo = Math.min(lo, sup.v); hi = Math.max(hi, sup.v); }
+  const pad = (hi-lo)*0.12 || 1; lo -= pad; hi += pad;
+  const padL = 34, padR = 8, padT = 8, padB = 16;
+  const X = i => padL + (W-padL-padR) * (i - o.o) / Math.max(1, (o.e.length-1));
+  const Y = v => padT + (H-padT-padB) * (1 - (v-lo)/Math.max(1e-6, hi-lo));
+
+  // 网格
+  g.font = '9px sans-serif'; g.textAlign='right'; g.textBaseline='middle';
+  for(let k=0;k<=4;k++){
+    const v = lo + (hi-lo)*k/4, y = Y(v);
+    g.strokeStyle = 'rgba(255,255,255,.05)'; g.beginPath(); g.moveTo(padL,y); g.lineTo(W-padR,y); g.stroke();
+    g.fillStyle = '#5b6c80'; g.fillText(v.toFixed(0), padL-4, y);
+  }
+  // 零轴
+  if(0>lo && 0<hi){ const y=Y(0); g.strokeStyle='rgba(255,255,255,.16)'; g.setLineDash([]);
+    g.beginPath(); g.moveTo(padL,y); g.lineTo(W-padR,y); g.stroke(); }
+  // 底部横线
+  if(sup){
+    const y = Y(sup.v);
+    g.strokeStyle = '#e0a94a'; g.setLineDash([4,3]); g.lineWidth = 1;
+    g.beginPath(); g.moveTo(padL,y); g.lineTo(W-padR,y); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#e0a94a'; g.textAlign='left';
+    g.fillText(sup.v.toFixed(1), padL+2, y-6);
+  }
+  // 曲线（正负分色填充）
+  const grad = g.createLinearGradient(0, padT, 0, H-padB);
+  grad.addColorStop(0, 'rgba(90,143,214,.28)'); grad.addColorStop(1, 'rgba(90,143,214,0)');
+  g.beginPath();
+  xs.forEach((i,n)=>{ const x=X(i), y=Y(ys[n]); n?g.lineTo(x,y):g.moveTo(x,y); });
+  const baseY = Y(Math.max(lo, Math.min(hi, 0)));
+  g.save(); g.lineTo(X(xs[xs.length-1]), baseY); g.lineTo(X(xs[0]), baseY); g.closePath();
+  g.fillStyle = grad; g.fill(); g.restore();
+  g.beginPath();
+  xs.forEach((i,n)=>{ const x=X(i), y=Y(ys[n]); n?g.lineTo(x,y):g.moveTo(x,y); });
+  g.strokeStyle = '#5a8fd6'; g.lineWidth = 1.3; g.stroke();
+  // 触底点
+  if(sup){
+    sup.touches.forEach(t=>{
+      const i = o.o + t, v = o.e[t];
+      if(v==null) return;
+      g.beginPath(); g.arc(X(i), Y(sup.v), 2.4, 0, Math.PI*2);
+      g.fillStyle='#e0a94a'; g.fill();
+    });
+  }
+  // X 轴首末日期
+  g.fillStyle='#5b6c80'; g.textAlign='left'; g.textBaseline='top';
+  g.fillText((dates[xs[0]]||'').slice(2), padL, H-padB+3);
+  g.textAlign='right';
+  g.fillText((dates[xs[xs.length-1]]||'').slice(2), W-padR, H-padB+3);
+
+  ttl.innerHTML = `${o.t} <span>${o.n} 个交易日 · 超额 pp</span>`;
+  set('s-cur', fmt(o.cur,2), cls(o.cur));
+  set('s-sup', sup?fmt(sup.v,2):'—', sup?'':'');
+  const dd = dist(o);
+  set('s-gap', dd==null?'—':fmt(dd,2), dd==null?'':(dd>=0?'up':'down'));
+  set('s-cnt', sup?sup.cnt+' 次':'—');
+  set('s-reb', sup?fmt(sup.reb,1):'—');
+  const lastT = sup && sup.touches.length ? sup.touches[sup.touches.length-1] : null;
+  set('s-last', lastT==null?'—':(dates[o.o+lastT]||'').slice(2));
+  set('s-n', String(o.n));
+  set('s-state', sup ? (o.cur!=null && o.cur<sup.v ? '跌破底部' : (dd!=null && dd<3 ? '贴近底部' : '在底部上方'))
+      : '无底部', (sup && o.cur!=null && o.cur<sup.v) ? 'down' : '');
+}
+
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>loadLevel(b.dataset.lv));
+document.getElementById('sort').onchange = e=>{ S.sort=e.target.value; renderList(); };
+document.getElementById('q').oninput = e=>{ S.q=e.target.value; renderList(); };
+window.addEventListener('resize', ()=>draw());
+boot();
+</script>
+</body>
+</html>
