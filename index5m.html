@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0f16">
+  <title>同花顺全A 分时</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; background: #0a0f16; color: #dfe8f2;
+      font: 12px/1.5 "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body { display: flex; flex-direction: column; overflow: hidden;
+      padding: 7px 8px calc(6px + env(safe-area-inset-bottom)); }
+    .head { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: 0; }
+    .head .nm { flex: 0 0 auto; color: #e8eef5; font-size: 15px; font-weight: 600; }
+    .head .dot { flex: 0 0 auto; margin: 0 3px; color: #55677c; font-size: 11px; }
+    .head .kind { flex: 0 0 auto; color: #7d93a8; font-size: 13px; }
+    .head .meta { flex: 1 1 auto; min-width: 0; color: #7d93a8; font-size: 11px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .head .close { flex: 0 0 auto; padding: 3px 11px; border: 1px solid #2b4055;
+      border-radius: 6px; background: #131f2b; color: #b9c9d8; font: 12px/1.5 inherit; }
+    .head .close[hidden] { display: none; }
+    .legend { display: flex; flex-wrap: wrap; gap: 3px 12px; align-items: center;
+      flex: 0 0 auto; margin: 5px 0 2px; color: #8b9caf; font-size: 11px; }
+    .legend .it { display: inline-flex; align-items: center; gap: 4px; }
+    .legend .sw { display: inline-block; width: 12px; height: 0; border-top: 2px solid; }
+    .legend .sw.dash { border-top-style: dashed; }
+    .legend .sw.dot { border-top-style: dotted; }
+    .chart { flex: 1 1 auto; min-height: 0; position: relative; }
+    .chart .box { position: absolute; inset: 0; }
+    .tipbox { flex: 0 0 auto; color: #55677c; font-size: 9px; margin-top: 3px; }
+    .tipbox.err { color: #f06372; }
+    .up { color: #f0556a; } .dn { color: #2c9469; }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <div class="nm">同花顺全A</div>
+    <div class="dot">●</div>
+    <div class="kind">分时</div>
+    <div class="meta" id="meta">加载中…</div>
+    <button class="close" id="close" type="button" hidden>关闭</button>
+  </div>
+  <div class="legend">
+    <span class="it"><i class="sw" style="border-color:#f0556a"></i>价格</span>
+    <span class="it"><i class="sw" style="border-color:#f2c46d"></i>均价</span>
+    <span class="it"><i class="sw dash" style="border-color:#8d99a8"></i>昨收</span>
+    <span class="it"><i class="sw" style="border-color:#4b8ef7"></i>今日累计成交额</span>
+    <span class="it"><i class="sw" style="border-color:#f0a53c"></i>昨日同期</span>
+    <span class="it"><i class="sw dot" style="border-color:#a78bfa"></i>变化率</span>
+  </div>
+  <div class="chart"><div class="box" id="chart"></div></div>
+  <div class="tipbox" id="foot">盘中每 5 分钟更新；09:30 为开盘集合竞价点。</div>
+  <script>
+    (function boot() {
+      var local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+      var oss = 'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/echarts.min.js';
+      var script = document.createElement('script');
+      script.src = local ? '/echarts.min.js' : oss;
+      script.onerror = function () {
+        if (script.src.indexOf(oss) < 0) {
+          var again = document.createElement('script');
+          again.src = oss;
+          again.onload = main;
+          again.onerror = function () { fail('图表组件加载失败'); };
+          document.head.appendChild(again);
+        } else {
+          fail('图表组件加载失败');
+        }
+      };
+      script.onload = main;
+      document.head.appendChild(script);
+    })();
+
+    function fail(text) {
+      var foot = document.getElementById('foot');
+      foot.textContent = text;
+      foot.className = 'tipbox err';
+      document.getElementById('meta').textContent = text;
+    }
+
+    function main() {
+      if (!window.echarts) { fail('图表组件不可用'); return; }
+      var params = new URLSearchParams(location.search);
+      var BASE = params.get('base') ||
+        'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/';
+      var URL = BASE + 'index5m.json';
+      var C = { price: '#f0556a', avg: '#f2c46d', prev: '#8d99a8',
+                amt: '#4b8ef7', pamt: '#f0a53c', achg: '#a78bfa' };
+      var TIMES = ['09:30', '11:30', '13:00', '15:00'];
+      var WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      var chart = echarts.init(document.getElementById('chart'), null, { renderer: 'canvas' });
+      var state = { key: '' };
+      window.addEventListener('resize', function () { chart.resize(); });
+
+      if (location.search.indexOf('embed=1') < 0) {
+        var close = document.getElementById('close');
+        close.hidden = false;
+        close.onclick = function () { if (history.length > 1) history.back(); };
+      }
+
+      function shanghaiNow() {
+        var parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Shanghai', hour12: false,
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit'
+        }).formatToParts(new Date());
+        var box = {};
+        parts.forEach(function (p) { box[p.type] = p.value; });
+        return { day: box.year + '-' + box.month + '-' + box.day,
+                 minutes: (+box.hour) * 60 + (+box.minute) };
+      }
+
+      function weekday(day) {
+        var d = new Date(day + 'T00:00:00+08:00');
+        return isNaN(d.getTime()) ? '' : WEEK[d.getDay()];
+      }
+
+      function tag(value, digits) {
+        if (value === null || value === undefined || !isFinite(value)) return '—';
+        return (value > 0 ? '+' : '') + value.toFixed(digits) + '%';
+      }
+
+      function scale(values, ratio, floorZero) {
+        var lo = Infinity, hi = -Infinity;
+        values.forEach(function (v) {
+          if (typeof v === 'number' && isFinite(v)) {
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+          }
+        });
+        if (!isFinite(lo) || !isFinite(hi)) return null;
+        if (floorZero && lo > 0) lo = 0;
+        var span = hi - lo || Math.abs(hi) * 0.004 || 1;
+        var min = floorZero ? lo : lo - span * ratio;
+        var max = hi + span * ratio;
+        return { min: min, max: max, interval: (max - min) / 4 };
+      }
+
+      function meta(data) {
+        var now = shanghaiNow();
+        var live = data.date === now.day && now.minutes >= 570 && now.minutes <= 900;
+        var chg = data.last_chg;
+        var head = data.date + ' ' + weekday(data.date) + ' · 883957 5分钟 · ';
+        var node = document.getElementById('meta');
+        node.innerHTML = head + (live ? '盘中 ' : '收盘 ') +
+          '<span class="' + (chg >= 0 ? 'up' : 'dn') + '">' + tag(chg, 2) + '</span>';
+      }
+
+      function render(data) {
+        var points = data.points || [];
+        if (!points.length) { fail('暂无分时数据'); return; }
+        var prev = data.prev_close;
+        var times = points.map(function (p) { return p.t; });
+        var prices = points.map(function (p) { return p.p; });
+        var avgs = points.map(function (p) { return p.avg; });
+        var amts = points.map(function (p) { return p.amt; });
+        var pamts = points.map(function (p) { return p.pamt; });
+        var achgs = points.map(function (p) {
+          return (p.achg === null || p.achg === undefined || !isFinite(p.achg)) ? null : p.achg;
+        });
+        var price = scale(prices.concat(avgs, prev ? [prev] : []), 0.055);
+        var amt = scale(amts.concat(pamts), 0.05, true);
+        var rate = scale(achgs, 0.12);
+        var lastChg = data.last_chg;
+        var lastAchg = data.last_achg;
+        var axisText = { color: '#6f8095', fontSize: 9.5 };
+        var split = { show: true, lineStyle: { color: '#18222d', width: 1 } };
+
+        var option = {
+          animation: false,
+          backgroundColor: 'transparent',
+          grid: [
+            { left: 47, right: 42, top: 6, height: '56%' },
+            { left: 47, right: 42, top: '66%', bottom: 18 }
+          ],
+          axisPointer: { link: [{ xAxisIndex: 'all' }] },
+          title: [{
+            text: '{a|成交额(亿)}{b|　变化率 }{v|' + tag(lastAchg, 1) + '}',
+            left: 46, top: '63.5%',
+            textStyle: {
+              fontSize: 10.5, fontWeight: 'normal',
+              rich: {
+                a: { color: '#8b9caf', fontSize: 10.5 },
+                b: { color: '#8b9caf', fontSize: 10.5 },
+                v: { color: (lastAchg >= 0 ? C.price : '#2c9469'), fontSize: 10.5 }
+              }
+            }
+          }],
+          tooltip: {
+            trigger: 'axis',
+            confine: true,
+            backgroundColor: 'rgba(9,15,22,.94)',
+            borderColor: '#1e2c3a',
+            padding: [5, 7],
+            textStyle: { color: '#dfe8f2', fontSize: 10.5 },
+            axisPointer: { type: 'line', lineStyle: { color: '#2b4055', type: 'dashed' } },
+            formatter: function (rows) {
+              if (!rows || !rows.length) return '';
+              var idx = rows[0].dataIndex;
+              var p = points[idx];
+              var lines = ['<div style="color:#9fb0c2">' + p.t + '</div>'];
+              lines.push('<div>价格 ' + p.p.toFixed(2) + '　' + tag(p.chg, 2) + '</div>');
+              lines.push('<div>均价 ' + p.avg.toFixed(2) + '</div>');
+              lines.push('<div>成交额 ' + p.amt.toFixed(0) + ' 亿　昨日 ' + p.pamt.toFixed(0) + ' 亿</div>');
+              if (p.achg !== null && p.achg !== undefined) lines.push('<div>变化率 ' + tag(p.achg, 1) + '</div>');
+              return lines.join('');
+            }
+          },
+          xAxis: [
+            {
+              type: 'category', data: times, gridIndex: 0, boundaryGap: true,
+              axisLine: { lineStyle: { color: '#1b2631' } },
+              axisTick: { show: false },
+              axisLabel: { show: false },
+              splitLine: { show: false }
+            },
+            {
+              type: 'category', data: times, gridIndex: 1, boundaryGap: true,
+              axisLine: { lineStyle: { color: '#1b2631' } },
+              axisTick: { show: false },
+              splitLine: { show: false },
+              axisLabel: {
+                interval: 0, margin: 6, color: '#6f8095', fontSize: 10,
+                formatter: function (v) {
+                  if (v === '13:00') return '';
+                  if (v === '11:30') return '11:30　13:00';
+                  return TIMES.indexOf(v) >= 0 ? v : '';
+                }
+              }
+            }
+          ],
+          yAxis: [
+            {
+              type: 'value', gridIndex: 0, scale: true,
+              min: price ? price.min : null, max: price ? price.max : null,
+              interval: price ? price.interval : null,
+              axisLine: { show: false }, axisTick: { show: false },
+              splitLine: split,
+              axisLabel: {
+                color: '#6f8095', fontSize: 9.5, margin: 5,
+                formatter: function (v) { return v.toFixed(2); }
+              }
+            },
+            {
+              type: 'value', gridIndex: 0, position: 'right',
+              min: price && prev ? (price.min / prev - 1) * 100 : null,
+              max: price && prev ? (price.max / prev - 1) * 100 : null,
+              interval: price && prev ? price.interval / prev * 100 : null,
+              axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+              axisLabel: {
+                color: '#6f8095', fontSize: 9.5, margin: 5,
+                formatter: function (v) { return tag(v, 1); }
+              }
+            },
+            {
+              type: 'value', gridIndex: 1, scale: true,
+              min: amt ? amt.min : null, max: amt ? amt.max : null,
+              axisLine: { show: false }, axisTick: { show: false },
+              splitNumber: 2, splitLine: split,
+              axisLabel: {
+                color: '#6f8095', fontSize: 9.5, margin: 5,
+                formatter: function (v) { return v.toLocaleString('zh-CN', { maximumFractionDigits: 0 }); }
+              }
+            },
+            {
+              type: 'value', gridIndex: 1, position: 'right',
+              min: rate ? rate.min : null, max: rate ? rate.max : null,
+              interval: rate ? rate.interval * 2 : null,
+              axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+              axisLabel: {
+                color: '#6f8095', fontSize: 9.5, margin: 5,
+                formatter: function (v) { return tag(v, 0); }
+              }
+            }
+          ],
+          series: [
+            {
+              name: '昨收', type: 'line', data: times.map(function () { return prev; }),
+              showSymbol: false, silent: true, z: 1,
+              lineStyle: { color: C.prev, width: 1, type: 'dashed', opacity: 0.85 }
+            },
+            {
+              name: '价格', type: 'line', data: prices, showSymbol: false, z: 3,
+              lineStyle: { color: C.price, width: 1.6 },
+              areaStyle: {
+                origin: 'start',
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: 'rgba(240,85,106,.30)' },
+                  { offset: 1, color: 'rgba(240,85,106,.03)' }
+                ])
+              }
+            },
+            {
+              name: '均价', type: 'line', data: avgs, showSymbol: false, smooth: 0.3, z: 2,
+              lineStyle: { color: C.avg, width: 1.3 }
+            },
+            {
+              name: '今日累计成交额', type: 'line', xAxisIndex: 1, yAxisIndex: 2,
+              data: amts, showSymbol: false, smooth: 0.25,
+              lineStyle: { color: C.amt, width: 1.4 }
+            },
+            {
+              name: '昨日同期', type: 'line', xAxisIndex: 1, yAxisIndex: 2,
+              data: pamts, showSymbol: false, smooth: 0.25,
+              lineStyle: { color: C.pamt, width: 1.3 }
+            },
+            {
+              name: '变化率', type: 'line', xAxisIndex: 1, yAxisIndex: 3,
+              data: achgs, showSymbol: false, connectNulls: true, z: 4,
+              lineStyle: { color: C.achg, width: 1.3, type: [3, 3] }
+            }
+          ]
+        };
+        chart.setOption(option, true);
+        var foot = document.getElementById('foot');
+        foot.className = 'tipbox';
+        foot.textContent = '盘中每 5 分钟更新；09:30 为开盘集合竞价点。更新于 ' +
+          (data.generated_at || '').slice(11, 16);
+      }
+
+      function load() {
+        fetch(URL + '?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            if (!data || !data.points || !data.points.length) throw new Error('空数据');
+            var key = data.generated_at + '|' + data.points.length;
+            meta(data);
+            if (key === state.key) return;
+            state.key = key;
+            render(data);
+          })
+          .catch(function (err) {
+            if (state.key) return;
+            fail('数据加载失败：' + err.message);
+          });
+      }
+
+      load();
+      setInterval(function () {
+        if (document.visibilityState === 'visible') load();
+      }, 60000);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') load();
+      });
+      window.addEventListener('message', function (e) {
+        if (e.data && e.data.type === 'pageSync') load();
+      });
+    }
+  </script>
+</body>
+</html>

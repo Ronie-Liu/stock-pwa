@@ -5,7 +5,7 @@
     // 版本自愈：站点代码更新后，旧缓存/旧 Service Worker 会让手机一直跑老文件，
     // 这里在版本变化时清空缓存并注销 SW，再重载一次拿到新代码。
     (function () {
-      var ver = '20261222b';
+      var ver = '20261227a';
       try {
         if (localStorage.getItem('pwa_purge') === ver) return;
         localStorage.setItem('pwa_purge', ver);
@@ -42,6 +42,11 @@
 </head>
 <body>
   <div id="app">
+    <!-- Tab 0: 同花顺全A 5 分钟分时（首页，5 分钟更新，含 09:30 开盘） -->
+    <div class="page active" id="page-index5m" style="padding:0;overflow:hidden;position:relative">
+      <iframe src="index5m.html?embed=1&v=20261227a" title="同花顺全A分时" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
+    </div>
+
     <!-- Tab 1: 自选股管理 -->
     <div class="page" id="page-holdings"></div>
 
@@ -49,7 +54,7 @@
     <div class="page" id="page-environment"></div>
 
     <!-- Tab 3: 多空博弈（内嵌，不新开网址） -->
-    <div class="page active" id="page-battle" style="padding:0;overflow:hidden;position:relative">
+    <div class="page" id="page-battle" style="padding:0;overflow:hidden;position:relative">
       <iframe src="battle-classic.html?embed=1&v=20261210b" title="全市场多空博弈" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#0a0f16"></iframe>
     </div>
 
@@ -82,6 +87,13 @@
 
     <!-- 底部导航 -->
     <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="index5m">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 16l5-5 4 3 5-7 4 4"/>
+          <path d="M3 21h18"/>
+        </svg>
+        <span>全A分时</span>
+      </button>
       <button class="nav-item" data-tab="holdings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <rect x="2" y="7" width="20" height="14" rx="2"/>
@@ -97,7 +109,7 @@
         </svg>
         <span>环境</span>
       </button>
-      <button class="nav-item active" data-tab="battle">
+      <button class="nav-item" data-tab="battle">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M4 20V10M10 20V4M16 20v-6M22 20V8"/>
         </svg>
@@ -135,7 +147,7 @@
           <path d="M3 17l5-6 4 4 4-7 5 5"/>
           <path d="M3 21h18"/>
         </svg>
-        <span>叙事分时</span>
+        <span>叙事</span>
       </button>
     </nav>
   </div>
@@ -158,7 +170,7 @@
   <script src="/data/high_low_data.js?v=daafbe82de"></script>
   <script src="/data/resonance_data.js?v=f6f80028af"></script>
   <script src="/js/high_low.js?v=20260910h"></script>
-  <script src="/js/app.js?v=20261217f"></script>
-  <div id="app-ver" style="position:fixed;left:6px;bottom:2px;font-size:9px;color:#2b3947;z-index:1">v20261222b</div>
+  <script src="/js/app.js?v=20261227a"></script>
+  <div id="app-ver" style="position:fixed;left:6px;bottom:2px;font-size:9px;color:#2b3947;z-index:1">v20261227a</div>
 </body>
 </html>
