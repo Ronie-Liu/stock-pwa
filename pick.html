@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0f16">
+  <title>选股</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; background: #0a0f16; color: #dfe8f2;
+      font: 12px/1.5 "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body { display: flex; flex-direction: column; overflow: hidden;
+      padding: 7px 8px calc(4px + env(safe-area-inset-bottom)); }
+    .head { display: flex; align-items: baseline; gap: 6px; flex: 0 0 auto; min-width: 0; }
+    .head .nm { flex: 0 0 auto; color: #e8eef5; font-size: 15px; font-weight: 600; }
+    .head .meta { flex: 1 1 auto; min-width: 0; color: #7d93a8; font-size: 11px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tabs { display: flex; gap: 4px; flex: 0 0 auto; margin: 6px 0 5px; }
+    .tabs button { flex: 1 1 0; padding: 5px 2px; border: 1px solid #22303f; border-radius: 7px;
+      background: #0e1721; color: #8b9caf; font: 11px/1.4 inherit; white-space: nowrap; }
+    .tabs button.on { border-color: #2b4055; background: #17242f; color: #d6e8f5; }
+    .wrap { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch;
+      border: 1px solid #16202c; border-radius: 7px; background: #0b131c; }
+    table { border-collapse: separate; border-spacing: 0; width: 100%; }
+    thead th { position: sticky; top: 0; z-index: 3; padding: 5px 5px; background: #101a24;
+      border-bottom: 1px solid #1b2631; color: #8b9caf; font-size: 10px; font-weight: 500;
+      text-align: right; white-space: nowrap; }
+    thead th.l { text-align: left; }
+    thead th[data-k] { cursor: pointer; }
+    thead th.on { color: #cfe0ef; }
+    tbody td { padding: 4px 5px; border-bottom: 1px solid #101820; text-align: right;
+      white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 11px; color: #cfdcea; }
+    tbody td.l { text-align: left; }
+    tbody tr:active { background: #12202c; }
+    .nm { display: flex; align-items: center; gap: 3px; }
+    .nm b { font-weight: 500; }
+    .nm small { color: #55677c; font-size: 9px; }
+    .cd { color: #55677c; font-size: 9px; line-height: 1.2; }
+    .th { max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
+    .lu { padding: 0 3px; border-radius: 3px; background: #3a1d24; color: #f06372;
+      font-size: 9px; font-style: normal; }
+    .up { color: #f06372; } .dn { color: #2c9469; } .mut { color: #55677c; }
+    .c1 { position: sticky; left: 0; z-index: 2; background: #0b131c; }
+    thead th.c1 { z-index: 4; background: #101a24; }
+    .foot { flex: 0 0 auto; margin: 5px 2px 0; color: #42536a; font-size: 9px; line-height: 1.5; }
+    .foot.err { color: #f06372; }
+    .empty { padding: 22px 10px; text-align: center; color: #55677c; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <div class="nm">选股</div>
+    <div class="meta" id="meta">加载中…</div>
+  </div>
+  <div class="tabs" id="tabs">
+    <button type="button" data-tab="r5d" class="on">前5日跌幅</button>
+    <button type="button" data-tab="ex">超额·含涨停</button>
+    <button type="button" data-tab="exn">超额·不含涨停</button>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead><tr id="thr"></tr></thead>
+      <tbody id="tb"><tr><td colspan="9" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </div>
+  <p class="foot" id="foot">盘中每 5 分钟更新（含 09:30 开盘）；点列名可排序。</p>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var BASE = params.get('base') ||
+        'https://yunfei-station-2026.oss-cn-shanghai.aliyuncs.com/battle/';
+      var URL = BASE + 'pick.json';
+      var DEFAULTS = { r5d: { key: 'r5', dir: 1 }, ex: { key: 'ex', dir: -1 }, exn: { key: 'ex', dir: -1 } };
+      var COLS = [
+        { k: 'n', label: '名称', cls: 'l c1' },
+        { k: 'th', label: '主题-细分', cls: 'l' },
+        { k: 'p', label: '涨幅', fmt: pct, color: sign },
+        { k: 'ex', label: '超额', fmt: pct, color: sign },
+        { k: 'r5', label: '前5日', fmt: pct, color: sign },
+        { k: 'y5', label: '5日幅', fmt: amp },
+        { k: 'y60', label: '60日幅', fmt: amp },
+        { k: 'a', label: '成交', fmt: amt },
+        { k: 'to', label: '换手', fmt: amp }
+      ];
+      var state = { tab: 'r5d', data: null, key: 'r5', dir: 1, sig: '' };
+      var tb = document.getElementById('tb');
+      var thr = document.getElementById('thr');
+
+      function num(v, d) {
+        if (v === null || v === undefined || !isFinite(v)) return '—';
+        return Number(v).toFixed(d === undefined ? 1 : d);
+      }
+      function pct(v) {
+        if (v === null || v === undefined || !isFinite(v)) return '—';
+        return (v > 0 ? '+' : '') + Number(v).toFixed(2) + '%';
+      }
+      function amp(v) {
+        if (v === null || v === undefined || !isFinite(v)) return '—';
+        return Number(v).toFixed(1) + '%';
+      }
+      function amt(v) {
+        if (v === null || v === undefined || !isFinite(v)) return '—';
+        return Number(v).toFixed(1) + '亿';
+      }
+      function sign(v) { return v > 0 ? 'up' : (v < 0 ? 'dn' : 'mut'); }
+
+      function head() {
+        thr.innerHTML = COLS.map(function (c) {
+          var on = state.key === c.k ? ' on' : '';
+          var ar = state.key === c.k ? (state.dir > 0 ? ' ↑' : ' ↓') : '';
+          return '<th data-k="' + c.k + '" class="' + (c.cls || '') + on + '">' +
+            c.label + ar + '</th>';
+        }).join('');
+      }
+
+      function rows() {
+        var pack = (state.data && state.data.tabs && state.data.tabs[state.tab]) || {};
+        var list = (pack.rows || []).slice();
+        var key = state.key === 'n' ? 'c' : state.key;
+        var dir = state.dir;
+        list.sort(function (a, b) {
+          var x = a[key], y = b[key];
+          if (typeof x === 'string' || typeof y === 'string') {
+            x = x || ''; y = y || '';
+            return x < y ? -dir : (x > y ? dir : 0);
+          }
+          var nx = (x === null || x === undefined || !isFinite(x));
+          var ny = (y === null || y === undefined || !isFinite(y));
+          if (nx && ny) return 0;
+          if (nx) return 1;
+          if (ny) return -1;
+          return (x - y) * dir;
+        });
+        return list;
+      }
+
+      function body() {
+        var list = rows();
+        if (!list.length) {
+          tb.innerHTML = '<tr><td colspan="' + COLS.length + '" class="empty">暂无数据</td></tr>';
+          return;
+        }
+        tb.innerHTML = list.map(function (r) {
+          var cells = COLS.map(function (c) {
+            if (c.k === 'n') {
+              return '<td class="l c1"><div class="nm"><b>' + (r.n || '—') + '</b>' +
+                (r.lu ? '<i class="lu">停</i>' : '') + '</div>' +
+                '<div class="cd">' + (r.c || '') + '</div></td>';
+            }
+            var text = c.fmt ? c.fmt(r[c.k]) : (r[c.k] === null || r[c.k] === undefined ? '—' : r[c.k]);
+            var cls = c.cls || (c.color ? c.color(r[c.k]) : '');
+            if (c.k === 'th') cls += ' th';
+            return '<td class="' + cls + '">' + text + '</td>';
+          }).join('');
+          return '<tr>' + cells + '</tr>';
+        }).join('');
+      }
+
+      function meta() {
+        var d = state.data || {};
+        var idx = d.index_chg;
+        var idxText = (idx === null || idx === undefined || !isFinite(idx)) ? '—' : pct(idx);
+        document.getElementById('meta').innerHTML =
+          (d.date || '—') + ' · ' + (d.as_of || '—') + ' 时点 · 全A ' +
+          '<span class="' + sign(idx) + '">' + idxText + '</span> · 各 100 只';
+      }
+
+      function render() { head(); body(); meta(); }
+
+      function load() {
+        fetch(URL + '?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            if (!data || !data.tabs) throw new Error('空数据');
+            var sig = (data.date || '') + '|' + (data.as_of || '') + '|' +
+              Object.keys(data.tabs).map(function (k) {
+                return ((data.tabs[k] || {}).rows || []).length;
+              }).join(',');
+            state.data = data;
+            if (sig !== state.sig) {
+              state.sig = sig;
+              render();
+            } else {
+              meta();
+            }
+            var foot = document.getElementById('foot');
+            foot.className = 'foot';
+            foot.textContent = '盘中每 5 分钟更新（含 09:30）· 点列名排序 · 幅度按上一交易日收盘口径';
+          })
+          .catch(function (err) {
+            if (state.sig) return;
+            var foot = document.getElementById('foot');
+            foot.className = 'foot err';
+            foot.textContent = '数据加载失败：' + err.message;
+          });
+      }
+
+      thr.addEventListener('click', function (e) {
+        var th = e.target.closest('th[data-k]');
+        if (!th) return;
+        var k = th.dataset.k;
+        if (state.key === k) {
+          state.dir = -state.dir;
+        } else {
+          state.key = k;
+          state.dir = (k === 'r5' || k === 'th' || k === 'n') ? 1 : -1;
+        }
+        head();
+        body();
+      });
+
+      document.getElementById('tabs').addEventListener('click', function (e) {
+        var btn = e.target.closest('button[data-tab]');
+        if (!btn) return;
+        state.tab = btn.dataset.tab;
+        var def = DEFAULTS[state.tab];
+        state.key = def.key;
+        state.dir = def.dir;
+        this.querySelectorAll('button').forEach(function (b) {
+          b.classList.toggle('on', b === btn);
+        });
+        render();
+      });
+
+      window.addEventListener('message', function (e) {
+        if (e.data && e.data.type === 'pageSync') load();
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') load();
+      });
+      setInterval(function () {
+        if (document.visibilityState === 'visible') load();
+      }, 60000);
+
+      state.key = DEFAULTS.r5d.key;
+      state.dir = DEFAULTS.r5d.dir;
+      head();
+      load();
+    })();
+  </script>
+</body>
+</html>
