@@ -244,6 +244,8 @@
         var points = data.points || [];
         if (!points.length) { fail('暂无分时数据'); return; }
         state.data = data;
+        // 13:00 是午休分隔点：与 11:30 收市累计额相同，会画出一根零高柱和一段假跳空
+        points = points.filter(function (p) { return p.t !== '13:00'; });
         var prev = data.prev_close;
         var times = points.map(function (p) { return p.t; });
         var prices = points.map(function (p) { return p.p; });
