@@ -52,7 +52,18 @@
     .more { width: 100%; padding: 9px; border: 0; border-top: 1px solid #121c26;
       background: #0b131b; color: var(--sub); font: 11px/1.4 inherit; }
     .traj { padding: 6px 8px 8px; }
+    .traj #traj { position: relative; touch-action: pan-y; }
     .traj svg { display: block; width: 100%; height: auto; }
+    .traj-tip { position: absolute; z-index: 5; min-width: 104px; padding: 5px 7px;
+      border: 1px solid #24333f; border-radius: 7px; background: rgba(9,15,22,.95);
+      color: #cfe0ee; font-size: 10px; line-height: 1.45; pointer-events: none;
+      box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+    .traj-tip b { display: block; margin-bottom: 2px; color: #9fb3c6; font-weight: 500;
+      font-size: 10px; }
+    .traj-tip .row { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .traj-tip .row i { flex: 0 0 auto; width: 8px; height: 2px; border-radius: 1px; }
+    .traj-tip .row em { margin-left: auto; padding-left: 8px; font-style: normal;
+      color: #e6eef7; }
     .traj-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px;
       color: var(--sub); font-size: 9px; }
     .traj-legend span { display: inline-flex; align-items: center; gap: 3px; }
@@ -99,7 +110,7 @@
   <section class="sec" id="traj-sec">
     <div class="sec-head"><b>当日潮汐轨迹</b><span>累计份额 − 昨日全天（pp）</span><em id="traj-meta"></em></div>
     <div class="card traj">
-      <div id="traj"></div>
+      <div id="traj"><div class="traj-tip" id="traj-tip" hidden></div></div>
       <div class="traj-legend" id="traj-legend"></div>
     </div>
   </section>
@@ -189,13 +200,86 @@
             + ` font-size="8" text-anchor="${position === 0 ? 'start' : position === times.length - 1 ? 'end' : 'middle'}">`
             + `${times[position]}</text>`).join('');
         document.getElementById('traj').innerHTML =
-          `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">`
-          + `${zero}${paths}${marks}</svg>`;
+          '<div class="traj-tip" id="traj-tip" hidden></div>'
+          + `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">`
+          + `${zero}${paths}`
+          + `<line class="xhair" x1="0" y1="${top}" x2="0" y2="${height - bottom}"`
+          + ' stroke="#4b6a86" stroke-width="1" stroke-dasharray="3 3" visibility="hidden" />'
+          + '<g class="dots"></g>'
+          + `${marks}</svg>`;
+        bindTraj(flow, times, px, py, width, height, left, right, top, bottom, colors);
         document.getElementById('traj-legend').innerHTML = flow.lines.map((line, index) => (
           `<span><i style="background:${colors[index % colors.length]}"></i>`
           + `${line.name}${line.parent ? ` · ${line.parent}` : ''}</span>`)).join('');
         document.getElementById('traj-meta').textContent =
           `${times[0] || ''} ~ ${times[times.length - 1] || ''}`;
+      }
+
+      function bindTraj(flow, times, px, py, width, height, left, right, top, bottom, colors) {
+        const plot = document.getElementById('traj');
+        const svg = plot.querySelector('svg');
+        const tip = document.getElementById('traj-tip');
+        const xhair = svg.querySelector('.xhair');
+        const dots = svg.querySelector('.dots');
+        const span = Math.max(0, times.length - 1);
+        let timer = null;
+
+        function indexOf(event) {
+          const rect = svg.getBoundingClientRect();
+          if (!rect.width) return 0;
+          const x = (event.clientX - rect.left) / (rect.width / width);
+          const ratio = (x - left) / Math.max(1, width - left - right);
+          return Math.max(0, Math.min(span, Math.round(ratio * span)));
+        }
+
+        function update(event) {
+          const index = indexOf(event);
+          const cx = px(index).toFixed(1);
+          xhair.setAttribute('x1', cx);
+          xhair.setAttribute('x2', cx);
+          xhair.setAttribute('visibility', 'visible');
+          const items = flow.lines.map((line, order) => ({
+            name: line.name,
+            parent: line.parent,
+            color: colors[order % colors.length],
+            value: (line.values || [])[index]
+          })).filter((item) => typeof item.value === 'number')
+            .sort((a, b) => b.value - a.value);
+          dots.innerHTML = items.map((item) => `<circle cx="${cx}"`
+            + ` cy="${py(item.value).toFixed(1)}" r="2.2" fill="${item.color}" />`).join('');
+          tip.innerHTML = `<b>${times[index] || ''}</b>` + items.map((item) =>
+            `<div class="row"><i style="background:${item.color}"></i>`
+            + `${item.name}${item.parent ? ` · ${item.parent}` : ''}`
+            + `<em>${signed(item.value, 2)}</em></div>`).join('');
+          tip.hidden = false;
+          const box = svg.getBoundingClientRect();
+          const edge = px(index) * (box.width / width);
+          const tipWidth = tip.offsetWidth;
+          tip.style.left = `${Math.max(2, Math.min(box.width - tipWidth - 2, edge - tipWidth / 2))}px`;
+          tip.style.top = '2px';
+        }
+
+        function hide() {
+          xhair.setAttribute('visibility', 'hidden');
+          dots.innerHTML = '';
+          tip.hidden = true;
+        }
+
+        plot.addEventListener('pointerdown', (event) => {
+          clearTimeout(timer);
+          update(event);
+        });
+        plot.addEventListener('pointermove', (event) => {
+          clearTimeout(timer);
+          update(event);
+        });
+        plot.addEventListener('pointerleave', (event) => {
+          if (event.pointerType !== 'touch') hide();
+        });
+        plot.addEventListener('pointercancel', hide);
+        plot.addEventListener('pointerup', (event) => {
+          if (event.pointerType === 'touch') timer = setTimeout(hide, 2400);
+        });
       }
 
       function renderList(target, rows, tone) {
