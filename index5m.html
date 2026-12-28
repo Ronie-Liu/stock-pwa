@@ -27,6 +27,11 @@
     .legend .sw { display: inline-block; width: 12px; height: 0; border-top: 2px solid; }
     .legend .sw.dash { border-top-style: dashed; }
     .legend .sw.dot { border-top-style: dotted; }
+    .legend .sw.bar { width: 9px; height: 9px; border: 0;
+      background: linear-gradient(90deg, #f0556a 50%, #2c9469 50%); }
+    .legend .sw.band { width: 26px; height: 8px; border: 0; border-radius: 2px;
+      background: linear-gradient(90deg, #c084fc 0%, #3b82f6 18%, #2fbf8f 34%, #e6eef7 50%,
+        #f2b544 66%, #f59e0b 82%, #ff5252 100%); }
     .chart { flex: 1 1 auto; min-height: 0; position: relative; }
     .chart .box { position: absolute; inset: 0; }
     .tipbox { flex: 0 0 auto; color: #55677c; font-size: 9px; margin-top: 3px; }
@@ -46,9 +51,11 @@
     <span class="it"><i class="sw" style="border-color:#f0556a"></i>价格</span>
     <span class="it"><i class="sw" style="border-color:#f2c46d"></i>均价</span>
     <span class="it"><i class="sw dash" style="border-color:#8d99a8"></i>昨收</span>
+    <span class="it"><i class="sw bar"></i>成交额柱（红涨绿跌）</span>
     <span class="it"><i class="sw" style="border-color:#4b8ef7"></i>今日累计成交额</span>
     <span class="it"><i class="sw" style="border-color:#f0a53c"></i>昨日同期</span>
-    <span class="it"><i class="sw dot" style="border-color:#a78bfa"></i>变化率</span>
+    <span class="it" title="≥10% 红；6~10% 橙；3~6% 黄；−3~3% 白；−6~−3% 绿；−10~−6% 蓝；≤−10% 紫">
+      <i class="sw band"></i>变化率（分档着色）</span>
   </div>
   <div class="chart"><div class="box" id="chart"></div></div>
   <div class="tipbox" id="foot">盘中每 5 分钟更新；09:30 为开盘集合竞价点。</div>
@@ -91,8 +98,11 @@
       var TIMES = ['09:30', '11:30', '13:00', '15:00'];
       var WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
       var chart = echarts.init(document.getElementById('chart'), null, { renderer: 'canvas' });
-      var state = { key: '' };
-      window.addEventListener('resize', function () { chart.resize(); });
+      var state = { key: '', data: null };
+      window.addEventListener('resize', function () {
+        chart.resize();
+        if (state.data) render(state.data);
+      });
 
       if (location.search.indexOf('embed=1') < 0) {
         var close = document.getElementById('close');
@@ -148,9 +158,92 @@
           '<span class="' + (chg >= 0 ? 'up' : 'dn') + '">' + tag(chg, 2) + '</span>';
       }
 
+      var RATE_BANDS = [
+        { from: 10, color: '#ff5252' },
+        { from: 6, color: '#f59e0b' },
+        { from: 3, color: '#f2b544' },
+        { from: -3, color: '#e6eef7' },
+        { from: -6, color: '#2fbf8f' },
+        { from: -10, color: '#3b82f6' },
+        { from: -Infinity, color: '#c084fc' }
+      ];
+
+      function bandColor(value) {
+        if (value === null || value === undefined || !isFinite(value)) return '#8d99a8';
+        for (var i = 0; i < RATE_BANDS.length; i += 1) {
+          if (value >= RATE_BANDS[i].from) return RATE_BANDS[i].color;
+        }
+        return '#c084fc';
+      }
+
+      function rateSeries(times, achgs) {
+        var bands = RATE_BANDS.map(function (band) {
+          return { name: '变化率', type: 'line', xAxisIndex: 2, yAxisIndex: 3,
+                   data: times.map(function () { return null; }),
+                   showSymbol: false, connectNulls: false, silent: true, z: 4,
+                   lineStyle: { color: band.color, width: 1.3, type: [3, 3] } };
+        });
+        for (var i = 1; i < achgs.length; i += 1) {
+          if (achgs[i] === null || achgs[i - 1] === null) continue;
+          var color = bandColor((achgs[i] + achgs[i - 1]) / 2);
+          for (var b = 0; b < RATE_BANDS.length; b += 1) {
+            if (RATE_BANDS[b].color !== color) continue;
+            bands[b].data[i - 1] = achgs[i - 1];
+            bands[b].data[i] = achgs[i];
+            break;
+          }
+        }
+        return bands;
+      }
+
+      function barSeries(diffs, prices, prev, axisMax, cappedIndex) {
+        var data = diffs.map(function (value, i) {
+          var base = i > 0 ? prices[i - 1] : prev;
+          var up = base ? prices[i] >= base : true;
+          var color = up ? '#f0556a' : '#2c9469';
+          if (value === null) return [i, 0, 0, color, null];
+          var capped = i === cappedIndex;
+          return [i, capped ? axisMax * 0.985 : value, capped ? 1 : 0, color, value];
+        });
+        return {
+          name: '成交额柱', type: 'custom', xAxisIndex: 1, yAxisIndex: 4,
+          data: data, z: 2, clip: true,
+          renderItem: function (params, api) {
+            var index = api.value(0);
+            var value = api.value(1);
+            var capped = api.value(2) === 1;
+            var color = api.value(3);
+            var x = api.coord([index, 0])[0];
+            var y0 = api.coord([index, 0])[1];
+            var y1 = api.coord([index, value])[1];
+            var width = (api.size([1, 0])[0] || 6) * 0.62;
+            var children = [{
+              type: 'rect',
+              shape: { x: x - width / 2, y: Math.min(y0, y1),
+                       width: width, height: Math.max(1, Math.abs(y0 - y1)) },
+              style: { fill: color, opacity: 0.92 }
+            }];
+            if (capped) {
+              var top = Math.min(y0, y1);
+              for (var k = 0; k < 2; k += 1) {
+                var offset = 2 + k * 5;
+                children.push({
+                  type: 'line',
+                  shape: { x1: x - width / 2, y1: top + offset + 5,
+                           x2: x + width / 2, y2: top + offset },
+                  style: { stroke: '#0a0f16', lineWidth: 1.6 }
+                });
+              }
+            }
+            return { type: 'group', children: children };
+          }
+        };
+      }
+
       function render(data) {
         var points = data.points || [];
         if (!points.length) { fail('暂无分时数据'); return; }
+        state.data = data;
         var prev = data.prev_close;
         var times = points.map(function (p) { return p.t; });
         var prices = points.map(function (p) { return p.p; });
@@ -160,6 +253,22 @@
         var achgs = points.map(function (p) {
           return (p.achg === null || p.achg === undefined || !isFinite(p.achg)) ? null : p.achg;
         });
+        var diffs = amts.map(function (value, i) {
+          if (value === null || value === undefined) return null;
+          if (i === 0) return value;
+          var before = amts[i - 1];
+          return (before === null || before === undefined) ? null : value - before;
+        });
+        var barMax = 0, barMaxIndex = -1;
+        diffs.forEach(function (value, i) {
+          if (value !== null && value > barMax) { barMax = value; barMaxIndex = i; }
+        });
+        var otherMax = 0;
+        diffs.forEach(function (value, i) {
+          if (i !== barMaxIndex && value !== null && value > otherMax) otherMax = value;
+        });
+        var capped = barMaxIndex >= 0 && otherMax > 0 && barMax > otherMax * 1.18;
+        var axisMax = capped ? otherMax * 1.12 : (barMax > 0 ? barMax * 1.08 : 1);
         var price = scale(prices.concat(avgs, prev ? [prev] : []), 0.055);
         var amt = scale(amts.concat(pamts), 0.05, true);
         var rate = scale(achgs, 0.12);
@@ -168,26 +277,48 @@
         var axisText = { color: '#6f8095', fontSize: 9.5 };
         var split = { show: true, lineStyle: { color: '#18222d', width: 1 } };
 
+        var total = Math.max(320, chart.getHeight() || 480);
+        var top = 6, gap = 22, bottom = 20, barH = 100, amtH = 92;
+        var priceH = Math.max(140, total - top - barH - amtH - gap * 2 - bottom);
+        var barTop = top + priceH + gap;
+        var amtTop = barTop + barH + gap;
+
         var option = {
           animation: false,
           backgroundColor: 'transparent',
           grid: [
-            { left: 47, right: 42, top: 6, height: '56%' },
-            { left: 47, right: 42, top: '66%', bottom: 18 }
+            { left: 47, right: 42, top: top, height: priceH },
+            { left: 47, right: 42, top: barTop, height: barH },
+            { left: 47, right: 42, top: amtTop, height: amtH }
           ],
           axisPointer: { link: [{ xAxisIndex: 'all' }] },
-          title: [{
-            text: '{a|成交额(亿)}{b|　变化率 }{v|' + tag(lastAchg, 1) + '}',
-            left: 46, top: '63.5%',
-            textStyle: {
-              fontSize: 10.5, fontWeight: 'normal',
-              rich: {
-                a: { color: '#8b9caf', fontSize: 10.5 },
-                b: { color: '#8b9caf', fontSize: 10.5 },
-                v: { color: (lastAchg >= 0 ? C.price : '#2c9469'), fontSize: 10.5 }
+          title: [
+            {
+              text: '{a|每5分钟成交额(亿)}' +
+                (capped ? '{b|（' + times[barMaxIndex] + ' ' +
+                  barMax.toLocaleString('zh-CN', { maximumFractionDigits: 0 }) + ' 亿，已截断）}' : ''),
+              left: 46, top: barTop - 15,
+              textStyle: {
+                fontSize: 10.5, fontWeight: 'normal',
+                rich: {
+                  a: { color: '#8b9caf', fontSize: 10.5 },
+                  b: { color: '#f0a53c', fontSize: 10 }
+                }
+              }
+            },
+            {
+              text: '{a|成交额(亿)}{b|　变化率 }{v|' + tag(lastAchg, 1) + '}',
+              left: 46, top: amtTop - 15,
+              textStyle: {
+                fontSize: 10.5, fontWeight: 'normal',
+                rich: {
+                  a: { color: '#8b9caf', fontSize: 10.5 },
+                  b: { color: '#8b9caf', fontSize: 10.5 },
+                  v: { color: bandColor(lastAchg), fontSize: 10.5 }
+                }
               }
             }
-          }],
+          ],
           tooltip: {
             trigger: 'axis',
             confine: true,
@@ -200,11 +331,20 @@
               if (!rows || !rows.length) return '';
               var idx = rows[0].dataIndex;
               var p = points[idx];
+              var inBar = false;
+              rows.forEach(function (row) { if (row.seriesName === '成交额柱') inBar = true; });
               var lines = ['<div style="color:#9fb0c2">' + p.t + '</div>'];
               lines.push('<div>价格 ' + p.p.toFixed(2) + '　' + tag(p.chg, 2) + '</div>');
               lines.push('<div>均价 ' + p.avg.toFixed(2) + '</div>');
               lines.push('<div>成交额 ' + p.amt.toFixed(0) + ' 亿　昨日 ' + p.pamt.toFixed(0) + ' 亿</div>');
-              if (p.achg !== null && p.achg !== undefined) lines.push('<div>变化率 ' + tag(p.achg, 1) + '</div>');
+              if (inBar && diffs[idx] !== null) {
+                lines.push('<div>本段成交额 ' + (diffs[idx] >= 0 ? '+' : '') +
+                  diffs[idx].toFixed(0) + ' 亿</div>');
+              }
+              if (p.achg !== null && p.achg !== undefined) {
+                lines.push('<div>变化率 <span style="color:' + bandColor(p.achg) + '">' +
+                  tag(p.achg, 1) + '</span></div>');
+              }
               return lines.join('');
             }
           },
@@ -218,6 +358,13 @@
             },
             {
               type: 'category', data: times, gridIndex: 1, boundaryGap: true,
+              axisLine: { lineStyle: { color: '#1b2631' } },
+              axisTick: { show: false },
+              axisLabel: { show: false },
+              splitLine: { show: false }
+            },
+            {
+              type: 'category', data: times, gridIndex: 2, boundaryGap: true,
               axisLine: { lineStyle: { color: '#1b2631' } },
               axisTick: { show: false },
               splitLine: { show: false },
@@ -255,7 +402,7 @@
               }
             },
             {
-              type: 'value', gridIndex: 1, scale: true,
+              type: 'value', gridIndex: 2, scale: true,
               min: amt ? amt.min : null, max: amt ? amt.max : null,
               axisLine: { show: false }, axisTick: { show: false },
               splitNumber: 2, splitLine: split,
@@ -265,13 +412,25 @@
               }
             },
             {
-              type: 'value', gridIndex: 1, position: 'right',
+              type: 'value', gridIndex: 2, position: 'right',
               min: rate ? rate.min : null, max: rate ? rate.max : null,
               interval: rate ? rate.interval * 2 : null,
               axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false },
               axisLabel: {
                 color: '#6f8095', fontSize: 9.5, margin: 5,
                 formatter: function (v) { return tag(v, 0); }
+              }
+            },
+            {
+              type: 'value', gridIndex: 1, min: 0, max: axisMax,
+              splitNumber: 2, interval: axisMax / 2,
+              axisLine: { show: false }, axisTick: { show: false },
+              splitLine: split,
+              axisLabel: {
+                color: '#6f8095', fontSize: 9, margin: 5,
+                formatter: function (v) {
+                  return v.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+                }
               }
             }
           ],
@@ -296,22 +455,18 @@
               name: '均价', type: 'line', data: avgs, showSymbol: false, smooth: 0.3, z: 2,
               lineStyle: { color: C.avg, width: 1.3 }
             },
+            barSeries(diffs, prices, prev, axisMax, capped ? barMaxIndex : -1),
             {
-              name: '今日累计成交额', type: 'line', xAxisIndex: 1, yAxisIndex: 2,
+              name: '今日累计成交额', type: 'line', xAxisIndex: 2, yAxisIndex: 2,
               data: amts, showSymbol: false, smooth: 0.25,
               lineStyle: { color: C.amt, width: 1.4 }
             },
             {
-              name: '昨日同期', type: 'line', xAxisIndex: 1, yAxisIndex: 2,
+              name: '昨日同期', type: 'line', xAxisIndex: 2, yAxisIndex: 2,
               data: pamts, showSymbol: false, smooth: 0.25,
               lineStyle: { color: C.pamt, width: 1.3 }
-            },
-            {
-              name: '变化率', type: 'line', xAxisIndex: 1, yAxisIndex: 3,
-              data: achgs, showSymbol: false, connectNulls: true, z: 4,
-              lineStyle: { color: C.achg, width: 1.3, type: [3, 3] }
             }
-          ]
+          ].concat(rateSeries(times, achgs))
         };
         chart.setOption(option, true);
         var foot = document.getElementById('foot');
